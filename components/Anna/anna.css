@@ -202,17 +202,6 @@
     flex: none;
     color: var(--anna-accent);
 }
-.anna-focus-chevron {
-    display: inline-flex;
-    flex: none;
-    color: var(--anna-muted);
-}
-/* Nothing unfolds without a mouse: a tap goes straight to the task list. */
-@media (hover: none) {
-    .anna-focus-chevron {
-        display: none;
-    }
-}
 /* Icon is a font glyph in a wrapper View: size and centre the wrapper so it turns on its centre. */
 .anna-focus-radar > * {
     display: flex;
@@ -3438,9 +3427,8 @@
         display: none;
     }
 }
-/* A phone's bar leaves the pill about 140px: the focus icon and the chevron go too. */
+/* A phone's bar leaves the pill about 140px: the focus icon goes too. */
 @container anna-tasks (max-width: 260px) {
-    .anna-focus-chevron,
     .anna-focus-task > div:has(+ .anna-focus-task-project) {
         display: none;
     }

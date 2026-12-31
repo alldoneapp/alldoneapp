@@ -49,7 +49,7 @@ describe('AssistantLine edit control', () => {
             isMiddleScreen: false,
             smallScreenNavigation: false,
             defaultAssistant: mockAssistant,
-            loggedUser: { defaultProjectId: mockProject.id, homeMode: 'app' },
+            loggedUser: { defaultProjectId: mockProject.id },
             selectedProjectIndex: 0,
             loggedUserProjects: [mockProject],
         }
@@ -94,7 +94,7 @@ describe('AssistantLine switch control (AT-2430)', () => {
             isMiddleScreen: false,
             smallScreenNavigation: false,
             defaultAssistant: mockAssistant,
-            loggedUser: { defaultProjectId: mockProject.id, homeMode: 'app' },
+            loggedUser: { defaultProjectId: mockProject.id },
             selectedProjectIndex: 0,
             loggedUserProjects: [mockProject],
         }
@@ -148,7 +148,7 @@ describe('AssistantLine project context background (AT-2537)', () => {
             isMiddleScreen: false,
             smallScreenNavigation: false,
             defaultAssistant: mockAssistant,
-            loggedUser: { defaultProjectId: mockProject.id, homeMode: 'app' },
+            loggedUser: { defaultProjectId: mockProject.id },
             selectedProjectIndex: 0,
             loggedUserProjects: [mockProject],
         }
@@ -187,7 +187,7 @@ describe('AssistantLine while the assistant-mode sidebar is open', () => {
             isMiddleScreen: false,
             smallScreenNavigation: false,
             defaultAssistant: mockAssistant,
-            loggedUser: { defaultProjectId: mockProject.id, homeMode: 'app' },
+            loggedUser: { defaultProjectId: mockProject.id },
             selectedProjectIndex: 0,
             loggedUserProjects: [mockProject],
         }
@@ -296,59 +296,5 @@ describe('AssistantLine while the assistant-mode sidebar is open', () => {
         const closed = render(<AssistantLine projectOverride={mockProject} />)
         expect(closed.root.findByType('AssistantLineSkeleton').props.lastCommentOnly).toBeUndefined()
         act(() => closed.unmount())
-    })
-})
-
-// "Home opens" the assistant: it is written to there, so the app shows neither the line nor its Last comment.
-describe('AssistantLine where Home opens the assistant', () => {
-    const render = (element, homeMode) => {
-        mockState = {
-            isMiddleScreen: false,
-            smallScreenNavigation: false,
-            defaultAssistant: mockAssistant,
-            loggedUser: { defaultProjectId: mockProject.id, homeMode },
-            selectedProjectIndex: 0,
-            loggedUserProjects: [mockProject],
-        }
-        let tree
-        act(() => {
-            tree = renderer.create(element)
-        })
-        return tree
-    }
-
-    // An account without a saved mode counts as assistant (utils/homeMode.js).
-    it.each(['assistant', undefined])('renders nothing (homeMode %s)', homeMode => {
-        expect(render(<AssistantLine projectOverride={mockProject} />, homeMode).toJSON()).toBeNull()
-    })
-
-    it('renders nothing beside the open chat either', () => {
-        const tree = render(
-            <AnnaSidebarCloseContext.Provider value={() => {}}>
-                <AssistantLine projectOverride={mockProject} />
-            </AnnaSidebarCloseContext.Provider>,
-            'assistant'
-        )
-        expect(tree.toJSON()).toBeNull()
-    })
-
-    it("keeps only the assistant board's edit pencil", () => {
-        const onEditAssistant = jest.fn()
-        const tree = render(
-            <AssistantLine projectOverride={mockProject} showEditAssistantButton onEditAssistant={onEditAssistant} />,
-            'assistant'
-        )
-        expect(tree.root.findAllByType('AssistantOptions')).toHaveLength(0)
-        expect(tree.root.findAllByType('LastCommentArea')).toHaveLength(0)
-        act(() => tree.root.findByType(TouchableOpacity).props.onPress())
-        expect(onEditAssistant).toHaveBeenCalled()
-    })
-
-    it('follows the setting without a reload', () => {
-        const tree = render(<AssistantLine projectOverride={mockProject} />, 'assistant')
-        mockState = { ...mockState, loggedUser: { ...mockState.loggedUser, homeMode: 'app' } }
-        act(() => tree.update(<AssistantLine projectOverride={mockProject} removeBottomSpace />))
-        expect(tree.root.findAllByType('AssistantOptions')).toHaveLength(1)
-        expect(tree.root.findAllByType('LastCommentArea')).toHaveLength(1)
     })
 })

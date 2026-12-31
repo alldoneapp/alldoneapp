@@ -14,13 +14,6 @@ import { selectTodayInboxState, TODAY_INBOX_EMPTY } from '../../utils/Tasks/toda
 
 const NOTICE_MS = 4000
 
-// The preview opens when the mouse rests on the pill, not when it only passes over it, and stays long
-// enough after it left to cross the gap between the pill and the preview.
-export const HOVER_OPEN_MS = 120
-export const HOVER_CLOSE_MS = 250
-// A tap also "enters" the pill; only a real pointer that can hover opens the preview.
-const canHover = event => event.pointerType !== 'touch'
-
 // AT-3067: the slot-machine roll while a focus task is being searched. It rolls fast for at least
 // MIN_TICKS, keeps rolling until the pick has answered and (for a pick) the new task is shown, at
 // most LAND_WAIT_TICKS after the answer, then slows down over SLOW_TICKS_MS and lands.
@@ -51,10 +44,11 @@ const reelName = name => annaActivityPreview(name || '', 80)
  * then how many tasks are open today (`amount`, the Home badge's number). Without a focus task it says
  * "Tasks today".
  *
- * The mouse over it unfolds the preview (AnnaTasksPreview); a click or tap goes straight to the task list of
- * All projects, at the focus task the pill shows (`onOpen`, AT-3403), else at its top (`onShowAll`). From the
- * keyboard the arrow down opens the preview, Enter the list. In it: the focus task and the next five tasks as the task list shows them, the buttons to
- * pick a focus task or another one, and the way to the whole list (`onShowAll`). A task there calls
+ * A click or tap goes straight to the task list of All projects, at the focus task the pill shows (`onOpen`,
+ * AT-3403), else at its top (`onShowAll`). The mouse over it does nothing (Karsten, 2026-12-31). Only from the
+ * keyboard the arrow down opens the preview (AnnaTasksPreview), Enter the list. In it: the focus task and the
+ * next five tasks as the task list shows them, the buttons to pick a focus task or another one, and the way to
+ * the whole list (`onShowAll`). A task there calls
  * `onOpen({ taskId, projectId })`: AnnaShell leaves the chat for the app's open task list and scrolls it to the
  * task. The focus task stays as it is (AT-3440); only the two buttons change it. Its link's own target is the task, for a modified click (a new tab); AnnaShell's link
  * interception skips it (`data-anna-open-in-app`).
@@ -99,18 +93,7 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
     const open = previewOpen && !celebrating
     const pillRef = useRef(null)
     const previewRef = useRef(null)
-    const hoverTimer = useRef(null)
-    const openedByKeyboard = useRef(false)
-    const stopHoverTimer = () => clearTimeout(hoverTimer.current)
-    useEffect(() => stopHoverTimer, [])
-    const setPreviewSoon = (value, delay) => {
-        stopHoverTimer()
-        hoverTimer.current = setTimeout(() => setPreviewOpen(value), delay)
-    }
-    const closePreview = () => {
-        stopHoverTimer()
-        setPreviewOpen(false)
-    }
+    const closePreview = () => setPreviewOpen(false)
     const closeWithKeyboard = () => {
         if (previewRef.current?.contains(document.activeElement)) pillRef.current?.focus()
         closePreview()
@@ -119,18 +102,17 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
         closePreview()
         onShowAll?.()
     }
-    // AT-3403: the pill names the focus task, so it leads to it. On touch it is the only way there, the preview
-    // needs a mouse. While another one is searched the pill shows no settled task, so only the list opens.
+    // AT-3403: the pill names the focus task, so it leads to it. While another one is searched the
+    // pill shows no settled task, so only the list opens.
     const openFromPill = () => {
         if (!focused || phase === 'rolling') return showAll()
         closePreview()
         onOpen?.({ taskId: focused.id, projectId: focusProjectId })
     }
     useEscapeKey(closeWithKeyboard, { enabled: open })
-    // Opened with the arrow key, the preview takes the focus; under the mouse it leaves it where it is.
+    // Opened with the arrow key, the preview takes the focus.
     useEffect(() => {
-        if (!open || !openedByKeyboard.current) return
-        openedByKeyboard.current = false
+        if (!open) return
         const frame = requestAnimationFrame(() => previewRef.current?.querySelector('a, button')?.focus())
         return () => cancelAnimationFrame(frame)
     }, [open])
@@ -345,11 +327,7 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
         <div className="anna-focus" {...KEEPS_CHAT_PROPS}>
             <AppPopover
                 content={
-                    <div
-                        ref={previewRef}
-                        onPointerEnter={stopHoverTimer}
-                        onPointerLeave={event => canHover(event) && setPreviewSoon(false, HOVER_CLOSE_MS)}
-                    >
+                    <div ref={previewRef}>
                         <AnnaTasksPreview
                             amount={amount}
                             focused={focused}
@@ -380,13 +358,9 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
                     aria-keyshortcuts="ArrowDown"
                     aria-expanded={open}
                     aria-busy={rolling || undefined}
-                    onPointerEnter={event => canHover(event) && setPreviewSoon(true, HOVER_OPEN_MS)}
-                    onPointerLeave={event => canHover(event) && setPreviewSoon(false, HOVER_CLOSE_MS)}
                     onKeyDown={event => {
                         if (event.key !== 'ArrowDown') return
                         event.preventDefault()
-                        stopHoverTimer()
-                        openedByKeyboard.current = true
                         setPreviewOpen(true)
                     }}
                     onClick={openFromPill}
@@ -394,9 +368,6 @@ export default function AnnaFocusTask({ amount = 0, onOpen, onShowAll, getViewpo
                     {renderContent()}
                     <span className={`anna-tasks-today-count${amount === 0 ? ' anna-tasks-today-count-empty' : ''}`}>
                         {amount}
-                    </span>
-                    <span className="anna-focus-chevron" aria-hidden="true">
-                        <Icon name="chevron-down" size={14} color="currentColor" />
                     </span>
                 </button>
             </AppPopover>

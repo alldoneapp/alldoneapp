@@ -90,9 +90,17 @@ async function run(browser, { name, width, height, right = 0, touch = false, ope
     await shot('1-assistant')
 
     const pill = page.getByTestId('anna-tasks-pill')
-    if (open === 'pill') await (touch ? pill.tap() : pill.click())
-    else {
-        await pill.hover()
+    if (open === 'pill') {
+        if (!touch) {
+            // The mouse over the pill unfolds nothing.
+            await pill.hover()
+            await page.waitForTimeout(800)
+            assert.equal(await page.getByTestId('anna-tasks-preview').count(), 0, `${name}: no preview on hover`)
+            await shot('1b-hover')
+        }
+        await (touch ? pill.tap() : pill.click())
+    } else {
+        await pill.press('ArrowDown')
         await page.getByTestId('anna-tasks-preview').waitFor()
         if (open === 'all') await page.getByTestId('anna-tasks-show-all').click()
         else await page.locator('.anna-tasks-preview-focus a').click()
