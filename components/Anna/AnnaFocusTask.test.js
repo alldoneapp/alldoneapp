@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { pickDifferentFocusTask, pickNewFocusTask, updateFocusedTask } from '../../utils/backends/Tasks/tasksFirestore'
-import AnnaFocusTask, { FAST_TICK_MS, LAND_WAIT_TICKS, MIN_TICKS } from './AnnaFocusTask'
+import AnnaFocusTask, { FAST_TICK_MS, HOVER_CLOSE_MS, HOVER_OPEN_MS, LAND_WAIT_TICKS, MIN_TICKS } from './AnnaFocusTask'
 import { resetFocusRerollSession } from './annaFocusReroll'
 
 jest.mock('react-redux', () => ({ useSelector: jest.fn(), useDispatch: jest.fn() }))
@@ -64,7 +64,8 @@ const pointer = (type, target, pointerType = 'mouse') =>
 const wait = ms => act(() => jest.advanceTimersByTime(ms))
 const openPreview = () => {
     if (preview()) return
-    act(() => pill().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })))
+    pointer('pointerover', pill())
+    wait(HOVER_OPEN_MS)
 }
 // The pick button and the "different task" button are in the preview.
 const button = () => container.querySelector('button.anna-tasks-preview-pick')
@@ -111,7 +112,7 @@ describe('the focus task in the assistant header', () => {
         amount: 12,
     }
 
-    it('is one pill: focus icon, tag of the project, plain name, today’s open tasks', () => {
+    it('is one pill: focus icon, tag of the project, plain name, today’s open tasks, chevron', () => {
         render(FOCUSED)
         expect(container.querySelectorAll('button')).toHaveLength(1)
         expect([...pill().querySelector('.anna-focus-task').children].map(c => c.className || c.dataset.icon)).toEqual([
@@ -124,8 +125,7 @@ describe('the focus task in the assistant header', () => {
         expect(tag.querySelector('.anna-project-dot').style.background).toBe('rgb(255, 122, 0)')
         expect(pill().querySelector('.anna-focus-task-name').textContent).toBe('Call Ben about the offer')
         expect(pill().querySelector('.anna-tasks-today-count').textContent).toBe('12')
-        // Nothing unfolds, so nothing says so.
-        expect(pill().querySelector('[data-icon="chevron-down"]')).toBeNull()
+        expect(pill().querySelector('[data-icon="chevron-down"]')).toBeTruthy()
         expect(pill().getAttribute('aria-label')).toBe(
             'Focus task in JTL Software - Project Juno: Call Ben about the offer – 12 open tasks today. Open task list'
         )
@@ -139,7 +139,7 @@ describe('the focus task in the assistant header', () => {
         )
     })
 
-    it('unfolds the preview with the arrow down, which blocks the shortcuts, and closes it on a click outside or Escape', () => {
+    it('unfolds the preview under the mouse, which blocks the shortcuts, and closes it on a click outside or Escape', () => {
         render(FOCUSED)
         expect(pill().getAttribute('aria-expanded')).toBe('false')
         openPreview()
@@ -187,7 +187,7 @@ describe('the focus task in the assistant header', () => {
         expect(preview()).toBeNull()
     })
 
-    // AT-3403: the pill itself has to lead to the task it shows.
+    // AT-3403: on touch there is no preview, so the pill itself has to lead to the task it shows.
     it.each(['mouse', 'touch'])('leads straight to its focus task in the list on a %s press', pointerType => {
         render(FOCUSED)
         pointer('pointerover', pill(), pointerType)
@@ -200,13 +200,16 @@ describe('the focus task in the assistant header', () => {
         expect(preview()).toBeNull()
     })
 
-    // Karsten, 2026-12-31: the pill is only a way to the list, the mouse over it unfolds nothing.
-    it.each(['mouse', 'pen', 'touch'])('shows no preview while a %s is over it', pointerType => {
+    it('never opens the preview for a finger, and closes it when the pill is clicked', () => {
         render(FOCUSED)
-        pointer('pointerover', pill(), pointerType)
+        pointer('pointerover', pill(), 'touch')
         wait(1000)
         expect(preview()).toBeNull()
-        expect(pill().getAttribute('aria-expanded')).toBe('false')
+
+        openPreview()
+        act(() => pill().click())
+        expect(onOpen).toHaveBeenCalledTimes(1)
+        expect(preview()).toBeNull()
     })
 
     it.each([
@@ -229,6 +232,26 @@ describe('the focus task in the assistant header', () => {
         act(() => pill().click())
         expect(onShowAll).toHaveBeenCalledTimes(1)
         expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('ignores a mouse that only passes, and stays open on the way into the preview', () => {
+        render(FOCUSED)
+        pointer('pointerover', pill())
+        wait(HOVER_OPEN_MS - 20)
+        pointer('pointerout', pill())
+        wait(1000)
+        expect(preview()).toBeNull()
+
+        openPreview()
+        pointer('pointerout', pill())
+        wait(HOVER_CLOSE_MS - 20)
+        pointer('pointerover', preview())
+        wait(1000)
+        expect(preview()).toBeTruthy()
+
+        pointer('pointerout', preview())
+        wait(HOVER_CLOSE_MS)
+        expect(preview()).toBeNull()
     })
 
     it('opens from the keyboard with the arrow down, takes the focus and gives it back on Escape', () => {

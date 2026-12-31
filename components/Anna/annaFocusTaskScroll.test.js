@@ -1,10 +1,10 @@
-import { findWorkspaceObject, scrollWorkspaceObject, workspaceCentredScrollTop } from './annaWorkspaceRevealTargets'
+import { findWorkspaceObject, scrollWorkspaceObject, workspaceContentTop } from './annaWorkspaceRevealTargets'
 import { scrollToTaskWhenShown } from './annaFocusTaskScroll'
 
 jest.mock('./annaWorkspaceRevealTargets', () => ({
     findWorkspaceObject: jest.fn(),
     scrollWorkspaceObject: jest.fn(),
-    workspaceCentredScrollTop: jest.fn(),
+    workspaceContentTop: jest.fn(),
 }))
 
 let root
@@ -16,7 +16,7 @@ beforeEach(() => {
     jest.clearAllMocks()
     root = document.createElement('div')
     document.body.append(root)
-    workspaceCentredScrollTop.mockReturnValue(1200)
+    workspaceContentTop.mockReturnValue(1200)
 })
 afterEach(() => {
     root.remove()
@@ -48,11 +48,11 @@ describe('scrollToTaskWhenShown', () => {
         jest.advanceTimersByTime(0)
         expect(scrollWorkspaceObject).toHaveBeenCalledTimes(1)
         // A section above arrives: the row moves down in the list.
-        workspaceCentredScrollTop.mockReturnValue(1650)
+        workspaceContentTop.mockReturnValue(1650)
         jest.advanceTimersByTime(300)
         expect(scrollWorkspaceObject).toHaveBeenCalledTimes(2)
         // A few pixels are no move.
-        workspaceCentredScrollTop.mockReturnValue(1652)
+        workspaceContentTop.mockReturnValue(1652)
         jest.advanceTimersByTime(300)
         expect(scrollWorkspaceObject).toHaveBeenCalledTimes(2)
     })
@@ -63,7 +63,7 @@ describe('scrollToTaskWhenShown', () => {
         jest.advanceTimersByTime(0)
         expect(scrollWorkspaceObject).toHaveBeenCalledTimes(1)
         root.dispatchEvent(new Event('wheel'))
-        workspaceCentredScrollTop.mockReturnValue(1650)
+        workspaceContentTop.mockReturnValue(1650)
         jest.advanceTimersByTime(1000)
         expect(scrollWorkspaceObject).toHaveBeenCalledTimes(1)
     })

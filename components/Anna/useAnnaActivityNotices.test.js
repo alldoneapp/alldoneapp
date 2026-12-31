@@ -1,11 +1,11 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import useAnnaActivityNotices from './useAnnaActivityNotices'
+import useAnnaActivityNotices, { ANNA_BACKLOG_MAX_CHATS, ANNA_BACKLOG_SYNC_WAIT_MS } from './useAnnaActivityNotices'
 
 let mockState, root, container, notices, now
 jest.mock('react-redux', () => ({ useSelector: selector => selector(mockState) }))
 // The shared timeline (AT-3239) is covered with two sessions in useAnnaActivityNotices.multiDevice.test.js.
-jest.mock('./annaActivitySync', () => ({ annaActivitySync: { subscribe: () => () => {}, publish: () => true } }))
+jest.mock('./annaActivitySync', () => ({ annaActivitySync: { subscribe: () => () => {}, publishAll: () => {} } }))
 const conversation = { projectId: 'p1', id: 'anna' }
 function Probe({ userId = 'u1', enabled = true, current = conversation }) {
     notices = useAnnaActivityNotices(userId, current, enabled)
@@ -323,4 +323,103 @@ it('keeps notices after marking read, closing/reopening, and remounting with an 
     expect(notices).toEqual([original])
     addFeeds([feed('saved', 3000)])
     expect(notices).toEqual([original])
+})
+
+describe('messages that were unread before this session (AT-3442)', () => {
+    const setChats = chats => {
+        const entries = Object.entries(chats)
+        mockState.projectChatNotifications = {
+            p2: {
+                totalFollowed: entries.length,
+                ...Object.fromEntries(
+                    entries.map(([chatId, messages]) => [
+                        chatId,
+                        {
+                            totalFollowed: messages.length,
+                            followedNotifications: messages.map(([commentId, date]) => ({ commentId, date })),
+                        },
+                    ])
+                ),
+            },
+        }
+    }
+    const settle = () => {
+        act(() => jest.advanceTimersByTime(ANNA_BACKLOG_SYNC_WAIT_MS))
+        act(() => jest.advanceTimersByTime(300))
+    }
+    beforeEach(() => {
+        mockState.loggedUser.defaultProjectId = 'p1'
+        mockState.loggedUserProjects.push({ id: 'p2', name: 'Second' })
+    })
+
+    it('become one card per chat in the default project, at the time of the newest message', () => {
+        setChats({
+            threadA: [
+                ['a1', 100],
+                ['a2', 300],
+            ],
+            threadB: [['b1', 200]],
+        })
+        render()
+        expect(notices).toEqual([]) // the shared timeline may know them already
+        settle()
+        expect(notices.map(({ id, created, projectId, chatId }) => [id, created, projectId, chatId])).toEqual([
+            ['chat/p2/threadB/b1', 200, 'p1', 'anna'],
+            ['chat/p2/threadA/a2', 300, 'p1', 'anna'],
+        ])
+        // Nothing is filed twice, and a new message still gets its own card.
+        now.mockReturnValue(2500)
+        setChats({
+            threadA: [
+                ['a1', 100],
+                ['a2', 300],
+                ['a3', 2000],
+            ],
+            threadB: [['b1', 200]],
+        })
+        render()
+        settle()
+        expect(notices.map(notice => notice.id).sort()).toEqual([
+            'chat/p2/threadA/a2',
+            'chat/p2/threadA/a3',
+            'chat/p2/threadB/b1',
+        ])
+    })
+
+    it('wait in another project’s chat until the default project’s chat is open', () => {
+        setChats({ threadA: [['a1', 100]] })
+        const current = { projectId: 'p2', id: 'anna' }
+        render({ current })
+        settle()
+        render({ current })
+        expect(notices).toEqual([])
+        render()
+        settle()
+        expect(notices.map(notice => [notice.id, notice.projectId])).toEqual([['chat/p2/threadA/a1', 'p1']])
+    })
+
+    it('make no card for the open chat itself, for updates or for what was read meanwhile', () => {
+        setChats({ threadA: [['a1', 100]] })
+        mockState.projectChatNotifications.p1 = {
+            totalFollowed: 1,
+            anna: { totalFollowed: 1, followedNotifications: [{ commentId: 'own', date: 100 }] },
+        }
+        addFeeds([feed('old-update', 100)])
+        setChats({})
+        render()
+        settle()
+        expect(notices).toEqual([])
+    })
+
+    it('are limited to the newest chats', () => {
+        setChats(
+            Object.fromEntries(
+                Array.from({ length: ANNA_BACKLOG_MAX_CHATS + 5 }, (_, i) => [`t${i}`, [[`m${i}`, 100 + i]]])
+            )
+        )
+        render()
+        settle()
+        expect(notices).toHaveLength(ANNA_BACKLOG_MAX_CHATS)
+        expect(notices[0].id).toBe('chat/p2/t5/m5')
+    })
 })

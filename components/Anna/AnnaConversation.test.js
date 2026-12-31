@@ -193,8 +193,10 @@ jest.mock('../../utils/backends/firestore', () => ({
     getId: jest.fn(() => 'm1'),
     getDb: () => ({
         doc: () => ({ update: mockContextUpdate, set: mockContextSet }),
-        collection: () => {
-            if (!mockGateComments) throw new Error('No thread listener in this test')
+        collection: path => {
+            // Only the thread gate's comments: the shared activity timeline (AT-3239) is another listener.
+            if (!mockGateComments || !path.startsWith('chatComments/'))
+                throw new Error('No thread listener in this test')
             const query = {
                 orderBy: () => query,
                 limit: () => query,
@@ -1613,6 +1615,53 @@ describe("Anna's own reply is not repeated as an activity card in its chat (AT-3
             false,
         ])
     })
+})
+
+it('shows every unread message in the default project’s chat, wherever it was filed (AT-3442)', async () => {
+    const filed = (id, projectId, chatId, created) => {
+        const [, sourceProjectId] = id.split('/')
+        const path = `/projects/${sourceProjectId}/user/u1/chats/followed`
+        annaActivityHistory.append('u1', {
+            id,
+            kind: 'chat',
+            created,
+            projectId,
+            chatId,
+            sourceProjectId,
+            path,
+            projectName: '',
+        })
+    }
+    const today = `AnnaChat20261231u1`
+    const date = new Date(2026, 11, 31, 9, 0).getTime()
+    // Filed today while the chat continued in another project, and weeks ago in this one.
+    filed('chat/p2/newThread/m1', 'p2', today, date)
+    filed('chat/p2/oldThread/m2', 'p1', 'AnnaChat20261201u1', new Date(2026, 11, 1, 14, 20).getTime())
+    filed('chat/p2/readThread/m3', 'p1', 'AnnaChat20261201u1', date)
+    const chat = commentId => ({ totalFollowed: 1, followedNotifications: [{ commentId, date }] })
+    mockActivityState.projectChatNotifications = {
+        p2: { totalFollowed: 2, newThread: chat('m1'), oldThread: chat('m2') },
+    }
+    mockActivityState.loggedUserProjects = ['p1', 'p2'].map(id => ({ id, name: id }))
+    const props = {
+        user: { ...mockActivityState.loggedUser, defaultProjectId: 'p1' },
+        conversation: { projectId: 'p1', id: today },
+        threads: [{ projectId: 'p1', chatId: today, dateKey: '20261231' }],
+    }
+    render(props)
+    const cards = () => [...container.querySelectorAll('.anna-activity-notice')]
+    expect(cards().map(card => card.querySelector('a').getAttribute('href'))).toEqual([
+        '/projects/p2/chats/oldThread/chat',
+        '/projects/p2/chats/newThread/chat',
+    ])
+    expect(cards().every(card => card.querySelector('.anna-activity-card-unread'))).toBe(true)
+    // Only a card from another day names its date.
+    expect(cards().map(card => card.querySelector('time').textContent)).toEqual(['01.12.2026 14:20', '09:00'])
+    // Read, both stay and turn grey.
+    mockActivityState = { ...mockActivityState, projectChatNotifications: {} }
+    render(props)
+    expect(cards()).toHaveLength(2)
+    expect(container.querySelector('.anna-activity-card-unread')).toBeNull()
 })
 
 it('uses the user date/time setting for messages and every notice, including changes while chat is open', () => {

@@ -47,13 +47,17 @@ function createFakeFirestore() {
                     limit = value
                     return query
                 },
-                onSnapshot: next => {
+                onSnapshot: (options, next) => {
                     const listener = () => next(snapshotFor(path, limit))
                     listeners.add(listener)
                     setTimeout(() => listeners.has(listener) && listener(), LATENCY)
                     return () => listeners.delete(listener)
                 },
                 doc: id => ({
+                    write: data => {
+                        writes.push({ path, id, data })
+                        docs.set(`${path}/${id}`, data)
+                    },
                     set: data => {
                         writes.push({ path, id, data })
                         docs.set(`${path}/${id}`, data)
@@ -63,6 +67,17 @@ function createFakeFirestore() {
                 }),
             }
             return query
+        },
+        batch: () => {
+            const operations = []
+            return {
+                set: (doc, data) => operations.push(() => doc.write(data)),
+                commit: () => {
+                    operations.forEach(operation => operation())
+                    setTimeout(() => listeners.forEach(listener => listener()), LATENCY)
+                    return Promise.resolve()
+                },
+            }
         },
     })
     return { db, docs, writes }
@@ -294,4 +309,28 @@ it('writes only the arrival to the owner’s private timeline, never the loaded 
             'sourceProjectId',
         ].sort()
     )
+})
+
+it('files older unread messages once for the account, also on a computer opened later (AT-3442)', () => {
+    const server = createFakeFirestore()
+    const unread = { chats: [{ ...vmInput, date: 500 }] }
+    const withDefault = session => {
+        session.state.loggedUser.defaultProjectId = 'home'
+        setUnread(session, unread)
+        advance(LATENCY) // the shared timeline answers, then the messages settle
+        advance(300)
+    }
+    const desk = createSession(server)
+    sessions.push(desk)
+    withDefault(desk)
+    expect(placement(desk)).toEqual([
+        expect.objectContaining({ id: 'chat/alldone/glowTask/vmInputNeeded', chatId: annaThread.id, created: 500 }),
+    ])
+    advance(LATENCY)
+    // The next day on another computer: the unread message keeps the thread it was filed in.
+    const later = createSession(server, { conversation: { projectId: 'home', id: 'AnnaChat20261209u1' } })
+    sessions.push(later)
+    withDefault(later)
+    expect(placement(later)).toEqual(placement(desk))
+    expect(server.writes).toHaveLength(1)
 })

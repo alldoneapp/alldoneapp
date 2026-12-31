@@ -399,7 +399,7 @@ export function AnnaActivityGroup({ notices, onChange, unread = false, context =
                         <span className="anna-activity-title" title={objectName || actionsText}>
                             {objectName || actionsText}
                         </span>
-                        <AnnaTimestamp timestamp={last.created} />
+                        <AnnaTimestamp timestamp={last.created} dateKey={context?.dateKey} />
                     </span>
                     {wait ? <ActivityWait wait={wait} /> : null}
                     {preview ? <ActivityPreview text={preview} /> : null}

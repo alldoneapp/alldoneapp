@@ -989,6 +989,42 @@ async function checkActivityNotices(page, width) {
     console.info(`PASS ${width}px: activity cards, chat popup in place, object link, task count and header geometry`)
 }
 
+// AT-3442: messages that were unread before the chat was open, from threads in another project.
+async function checkUnreadBacklog(page, width) {
+    await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1`)
+    await page.getByLabel('Message Carl Code Mentor').waitFor()
+    await page.evaluate(() => {
+        const old = Date.now() - 2 * 24 * 60 * 60 * 1000
+        const chat = (...ids) => ({
+            totalFollowed: ids.length,
+            followedNotifications: ids.map((commentId, index) => ({ commentId, date: old + index * 60000 })),
+        })
+        window.__annaActivity({
+            loggedUserProjects: [
+                { id: 'p1', name: 'Launch' },
+                { id: 'p2', name: 'Alldone Product' },
+            ],
+            projectChatNotifications: {
+                p2: { totalFollowed: 3, newThread: chat('m1', 'm2'), otherThread: chat('m3') },
+            },
+        })
+    })
+    const unread = page.locator('.anna-activity-card-unread')
+    await unread.nth(1).waitFor()
+    assert.equal(await page.locator('.anna-activity-notice').count(), 2, 'One card per chat')
+    assert.deepEqual((await unread.evaluateAll(cards => cards.map(card => card.getAttribute('href')))).sort(), [
+        '/projects/p2/chats/newThread/chat',
+        '/projects/p2/chats/otherThread/chat',
+    ])
+    for (const time of await unread.locator('.anna-activity-head > time').allTextContents())
+        assert.match(time, /^\d\d\.\d\d\.\d{4} \d\d:\d\d$/, 'A card from another day names its date')
+    await page.locator('.anna-unread-toggle').waitFor()
+    assert.deepEqual(await chatOverflow(page), { overflow: 0 }, 'Nothing is wider than the chat card')
+    await unread.first().scrollIntoViewIfNeeded()
+    await page.screenshot({ path: path.join(BUILD, `unread-backlog-${width}.png`) })
+    console.info(`PASS ${width}px: older unread messages of another project, one dated card per chat`)
+}
+
 async function checkNoteWidth(page, width) {
     await page.goto(`http://127.0.0.1:${server.address().port}/?assistant=1&noteWidth=1`)
     await page.getByLabel('Message Carl Code Mentor').waitFor()
@@ -1643,6 +1679,7 @@ async function main() {
         process.env.LAUNCH_LAYOUT_ONLY ||
         process.env.LAYOUT_ONLY ||
         process.env.ACTIVITY_ONLY ||
+        process.env.UNREAD_BACKLOG_ONLY ||
         process.env.SENDING_ONLY ||
         process.env.NOTE_WIDTH_ONLY ||
         process.env.ASSISTANT_FOCUS_ONLY ||
@@ -1699,6 +1736,12 @@ async function main() {
             }
             if (process.env.ACTIVITY_ONLY) {
                 await checkActivityNotices(page, width)
+                assert.deepEqual(errors, [])
+                await page.close()
+                continue
+            }
+            if (process.env.UNREAD_BACKLOG_ONLY) {
+                await checkUnreadBacklog(page, width)
                 assert.deepEqual(errors, [])
                 await page.close()
                 continue

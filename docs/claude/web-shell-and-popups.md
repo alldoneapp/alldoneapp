@@ -266,7 +266,7 @@ mode is unchanged — there the guard IS the outside-click dismissal. Pinned by
 and `browser-tests/modalsheet` (real Chromium: touch grace timing, focused-input Escape,
 nested LIFO, scroll lock).
 
-**The assistant line (2026-11-13 layout; only in the app mode since 2026-12-31, see "The saved home mode").** `AssistantOptions` is a compact header (32px avatar,
+**The assistant line (2026-11-13 layout).** `AssistantOptions` is a compact header (32px avatar,
 the assistant's name, "How can I help?") above ONE composer box: a multi-line field (two lines at
 rest, six before it scrolls, `assistantInputLayout.js`) with a toolbar under it — + and **Templates**
 ("Vorlagen", the all-projects pre-configured task picker, current assistant listed first) on the
@@ -724,13 +724,6 @@ notes below.
   chat) in the desktop strip (`showName`), only the avatar in the phone bars and the Duo's glass
   capsules, which have 40px for it. The house stays in the app mode, outside AnnaShell and until the
   assistants are loaded. Pinned by `HomeButton.test.js`.
-- **Where Home opens the assistant, the app shows no assistant line and no Last comment** (Karsten,
-  2026-12-31): one writes to the assistant in its chat. `useAssistantLineHidden` reads `getHomeMode`, so an
-  account without a saved mode has no line either; in the app mode and for anonymous visitors nothing changed.
-  It applies in every section, on every device and in Both. `AssistantLine` then mounts nothing (no composer,
-  no rage crosshair) but the assistant board's edit pencil; `AllProjectsAssistantLine` leaves the 8px that
-  complete the All projects line's gap and does not load all projects' assistants for its switch. Pinned by
-  `AssistantLine.test.js` and `AllProjectsAssistantLine.test.js`.
 - **Clearing the last unread messages** of the Chats list leads to the same mode (AT-3380): the chat alone,
   or the task list visited last (`annaHomeBridge.js`, `email.md`).
 - **App start**: at a root URL (`/`, login, onboarding, payment return) without an explicit layout the
@@ -740,11 +733,11 @@ notes below.
   (AnnaShell's phone bar has no menu button, `showMenu={false}`), so the ways to the app there are the
   task pill, the round button over the chat and, for app-first people, Home.
 - **One pill for "Tasks today" and the focus task** (`AnnaFocusTask`, 2026-12-28): focus icon, project
-  tag, task name, the number of open tasks today; "Tasks today" without a focus task. **A click or tap goes
-  straight to All projects and scrolls to the focus task it shows** (AT-3403, below). **The mouse over it does
-  nothing** (Karsten, 2026-12-31; until then it unfolded the preview), so the pill has no chevron either. Only
-  from the keyboard the arrow down still opens the preview, which is the one place with the buttons to pick or
-  swap the focus task. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
+  tag, task name, the number of open tasks today, chevron; "Tasks today" without a focus task. **The mouse
+  over it unfolds the preview, a click goes straight to All projects** (Karsten, same day; the click
+  used to open the preview), **and scrolls to the focus task it shows** (AT-3403, below). It opens after 120ms and closes 250ms after the mouse left both. A tap
+  has no hover, so on touch it always goes to the list and the chevron is hidden (`hover: none`); from the
+  keyboard the arrow down opens the preview. The preview `AnnaTasksPreview`: the focus task and the next five tasks (without a focus task the
   first five), the buttons to pick a focus task or another one, and "Show all" (`goHome`). A task
   there opens in the list at its row (below) and leaves the focus task alone.
     - **A tap never changes the focus task (AT-3440, 2026-12-31).** Until then a task tapped here or in the iOS
@@ -758,7 +751,7 @@ notes below.
       `MainSectionGoalExit.test.js`, `CalendarSection.test.js`, `OpenTasksViewAllProjects.test.js`,
       `focusControls.test.js` and `browser-tests/at3440` (the real list).
     - **The pill leads to its focus task (AT-3403, 2026-12-29).** The first version opened only the list
-      (`onShowAll`) and left the scroll to the preview's rows, which needed a mouse, so on iOS nothing ever scrolled.
+      (`onShowAll`) and left the scroll to the preview's rows, which need a mouse, so on iOS nothing ever scrolled.
       Now a click or tap calls `onOpen` with the focus task, on touch and desktop alike (decided with Karsten).
       Only the list opens without a settled focus task (none, not loaded, done, another one being searched) and
       from "Show all". Pinned by `AnnaFocusTask.test.js` and `browser-tests/at3403` (iPhone sizes, Duo, desktop;
@@ -995,11 +988,9 @@ scrolls the list to the task once its row is there (`scrollToTaskWhenShown` in
 `scrollWorkspaceObject`, so only Alldone scrolls; on a phone the assistant line pushes the task below
 the fold). It centres the row even when it is already in view (`center: true`; the reveal leaves a
 visible row alone, which on production left the focus task low on the screen, 2026-11-16), and keeps
-it centred while the list still loads: it re-centres whenever the scroll position that centres the row
-(`workspaceCentredScrollTop`, which scrolling does not change) moves, until that has held
-still for 1s (at most 5s). That position is capped by the content's height, so it also moves when content
-arrives only below one of the last rows (2026-12-31: following the row's own place missed that and left the
-row below the fold once the assistant line was gone; `browser-tests/at3440`). It stops at once when the person scrolls, clicks or types in Alldone. The link's own target is the task, for a modified click (a new tab); it carries
+it centred while sections above it still load: it re-centres whenever the row's place in its
+scroller's content (`workspaceContentTop`, which scrolling does not change) moves, until that has held
+still for 1s (at most 5s), and stops at once when the person scrolls, clicks or types in Alldone. The link's own target is the task, for a modified click (a new tab); it carries
 `data-anna-open-in-app`, which `interceptLink` skips, so it never opens on the screen below the chat's row. With none (or a stale or done one) it offers
 "Get a focus task", which runs `pickNewFocusTask` in `tasksFirestore.js`:
 the same `findAndSetNewFocusedTask` pick as after completing the focus task, under `awaitWriteAck`,
@@ -1249,12 +1240,37 @@ Cards show only for projects in `loggedUserProjects`. Leaving Assistant Mode now
 instead of resetting it, so still-unread arrivals become cards on return. `created` is the item's
 own time clamped to [baseline, now], so sessions sort a card alike. `expireAt` (created + 90 days)
 is written for an optional TTL policy, which is not configured. Limit: when no session of the account is in
-Assistant Mode, nobody records an arrival (only a server-side creation would change that). Pinned by
+Assistant Mode, nobody records an arrival; unread messages are caught up on later (AT-3442, below), updates
+are not (only a server-side creation would change that). Pinned by
 `useAnnaActivityNotices.multiDevice.test.js` (two sessions, own storage and redux, shared fake
 Firestore), `annaActivitySync.test.js`, the AT-3239 cases in `useAnnaActivityNotices.test.js` and
 the rules case in `firestoreRules.emulator.test.js`. Verified once (not in CI) with two
 `authenticatedContext('u1')` clients against the Firestore emulator and the real rules: the session
 elsewhere in the app had the cards ~80ms after the other, a fresh session caught up, a race converged.
+
+**The default project's chat shows every unread message (AT-3442, 2026-12-31).** Asked for by Karsten: a
+thread started in another project got an answer, and Assistant Mode never showed it. Two causes, both in
+where cards come from, not in the notifications. (1) A card is filed in the thread that is open when the
+item arrives, and starting something in project B moves the conversation to B's daily thread, so the card
+was only there. (2) What was already unread when a session started was its baseline and never got a card.
+Now:
+
+- **Placement is derived** (`annaActivityPlacement.js`), the filed thread is not changed. In the default
+  project's chat a card filed in another project's thread stands in the section of the same day (the daily
+  thread id is the same in every project). An unread message whose day is not on screen stands in today's
+  section, and stays there for the mounted conversation once read. Any other project's chat shows only the
+  cards filed in it.
+- **Older unread messages are filed** by `getAnnaUnreadBacklog`, only while the default project's chat is
+  open: one card per chat (its newest unread message; marking it read reads the chat), the newest
+  `ANNA_BACKLOG_MAX_CHATS` (100) chats, at the message's own time. They first wait until the shared
+  timeline has answered from the server (`synced`, at most `ANNA_BACKLOG_SYNC_WAIT_MS`), so another device's
+  card is adopted instead of filed twice, and are written in one batch (`publishAll`). Unread **updates**
+  from before the session are still a baseline: only messages are caught up on.
+- Followed (red) messages only, as for every card. A card from another day than its section's names its date.
+
+Pinned by `annaActivityPlacement.test.js`, the AT-3442 cases of `useAnnaActivityNotices.test.js`,
+`useAnnaActivityNotices.multiDevice.test.js`, `annaActivitySync.test.js` and `AnnaConversation.test.js`, and
+`UNREAD_BACKLOG_ONLY=1 node browser-tests/anna-workspace/run.js`.
 
 **A task the user asked Anna for makes no red card (AT-3327).** Cards follow the followed unread
 counters, so the fix is server-side: the created/followed feeds of a task asked in a typed turn and
@@ -1268,13 +1284,13 @@ acknowledge it) is a followed red chat notification like any other, and `useAnna
 files its card in the thread open at that moment, which is the reply's own chat. Decided with the
 product owner: such a card is never shown there, whether or not the message has loaded. Then neither
 arrival order (message or card first, thread still loading, a copy from another device) makes it
-flash. `isAnnaActivityInOwnChat` (`annaActivityGroups.js`) compares the notice id's source
-(`chat/{projectId}/{chatId}/…`) with the thread it is filed in (`projectId`/`chatId`), never text or
-time. `AnnaConversation` filters it out before rendering ("Mark all as read" covers the message itself). The notice
+flash. Since AT-3442 `placeAnnaActivity` (`annaActivityPlacement.js`) compares the notice id's source
+(`chat/{projectId}/{chatId}/…`) with every thread on screen, never text or time, so yesterday's section
+does not get its message repeated in today's either ("Mark all as read" covers the message itself). The notice
 stays in the local and shared timeline, and the notifications, badges and read state are unchanged.
-Cards about another chat, another day's Anna thread, another project or an object update show,
-link and mark read as before. Pinned by the AT-3334 blocks of `AnnaConversation.test.js` and
-`annaActivityGroups.test.js`.
+Cards about another chat, an Anna thread that is not on screen, another project or an object update show,
+link and mark read as before. Pinned by the AT-3334 cases of `AnnaConversation.test.js` and
+`annaActivityPlacement.test.js`.
 
 **Returning to a busy Assistant Mode (AT-3293).** In `useAnnaActivityNotices`, chat arrivals
 from one snapshot share one 300ms check of the unread list and one state update. Individual reads

@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { getFollowedFeedAmount, getRedChatNotifications } from '../../utils/notificationBadges'
 import { annaActivityHistory } from './annaActivityHistory'
+import { getAnnaActivitySourceChat, getAnnaThreadKey } from './annaActivityPlacement'
 import { annaActivitySync } from './annaActivitySync'
 
 const EMPTY = {}
 // Visible messages can be acknowledged as read just after the unread snapshot arrives.
 // Let that local reconciliation finish before turning a fleeting badge into permanent history.
 const CHAT_NOTICE_SETTLE_MS = 300
+// AT-3442: unread messages from before this session wait for the account's shared timeline, which may
+// already hold their cards. Offline or without access they are filed after this time anyway.
+export const ANNA_BACKLOG_SYNC_WAIT_MS = 3000
+// The newest unread chats a session catches up on; one card each.
+export const ANNA_BACKLOG_MAX_CHATS = 100
 // All chat ids in one snapshot share a deadline. A read or a copy from another device
 // removes only that id. The remaining messages still settle at the original deadline.
 function cancelPending(pending, id) {
@@ -97,6 +103,21 @@ const mergeNotices = (notices, updates) => {
     return [...byId.values()]
 }
 
+// AT-3442: messages that were unread before this session watched, wherever they were written (a thread
+// started in another project, a reply while the app was closed). One per chat, its newest: the card
+// stands for the chat, and marking it read reads the whole chat. A chat whose newest unread message is
+// known already has its card.
+export function getAnnaUnreadBacklog(events, { since, seen, conversation }) {
+    const newest = new Map()
+    events.forEach(event => {
+        if (event.kind === 'chat') newest.set(getAnnaActivitySourceChat(event), event) // oldest first
+    })
+    newest.delete(getAnnaThreadKey(conversation)) // the open thread shows its own messages
+    return [...newest.values()]
+        .filter(event => event.occurredAt < since && !seen.has(event.id))
+        .slice(-ANNA_BACKLOG_MAX_CHATS)
+}
+
 // AT-3239: the time a card is filed under. The item's own time when this session saw it late
 // (it was elsewhere in the app, or the conversation was still loading), so a caught-up card sorts
 // where it happened; never before this session's baseline or after now (another clock may be ahead).
@@ -121,6 +142,8 @@ export default function useAnnaActivityNotices(
     const latest = useRef(null)
     // AT-3239: ids the account-wide timeline already holds (written by any session).
     const shared = useRef({ userId: null, ids: new Set() })
+    // AT-3442: the account whose shared timeline this session has heard from (or stopped waiting for).
+    const [syncedUserId, setSyncedUserId] = useState(null)
     latest.current = { user, projects: projects || [], feeds, feedAmount, chats, activeChat }
     const signedIn = !!userId && user?.uid === userId
 
@@ -138,8 +161,13 @@ export default function useAnnaActivityNotices(
         if (!signedIn) return
         shared.current = { userId, ids: new Set() }
         const current = shared.current
-        const unsubscribe = sync.subscribe(userId, notices => {
+        const wait = setTimeout(() => setSyncedUserId(userId), ANNA_BACKLOG_SYNC_WAIT_MS)
+        const unsubscribe = sync.subscribe(userId, (notices, { synced = true } = {}) => {
             if (shared.current !== current) return
+            if (synced) {
+                clearTimeout(wait)
+                setSyncedUserId(userId)
+            }
             const adopted = notices.map(notice => history.adopt(userId, notice)).filter(Boolean)
             if (!adopted.length) return
             adopted.forEach(notice => {
@@ -163,6 +191,8 @@ export default function useAnnaActivityNotices(
             })
         })
         return () => {
+            clearTimeout(wait)
+            setSyncedUserId(null)
             if (shared.current === current) shared.current = { userId: null, ids: new Set() }
             unsubscribe?.()
         }
@@ -195,18 +225,21 @@ export default function useAnnaActivityNotices(
             activeChat,
         })
         if (!tracker.current || tracker.current.userId !== userId) {
-            // Baseline existing unread activity. Also ignore old items arriving
-            // in a delayed first snapshot, instead of replaying the inbox.
+            // Baseline existing unread updates. Also ignore old ones arriving in a delayed first
+            // snapshot, instead of replaying the inbox. Unread messages are caught up on below.
             tracker.current?.pending.forEach(batch => clearTimeout(batch.timer))
             const known = shared.current.userId === userId ? [...shared.current.ids] : []
             tracker.current = {
                 userId,
                 since: Date.now(),
-                seen: new Set([...saved.map(event => event.id), ...known, ...events.map(event => event.id)]),
+                seen: new Set([
+                    ...saved.map(event => event.id),
+                    ...known,
+                    ...events.filter(event => event.kind !== 'chat').map(event => event.id),
+                ]),
                 pending: new Map(),
             }
             setState(previous => (previous.userId === userId ? previous : { userId, notices: saved }))
-            return
         }
         const current = tracker.current
         const eligibleIds = new Set(events.map(event => event.id))
@@ -216,8 +249,21 @@ export default function useAnnaActivityNotices(
         // AT-3239: without a thread to place them in, arrivals stay unseen until the conversation is
         // there (they used to be marked seen here and were lost).
         if (!conversation.projectId || !conversation.id) return
-        const incoming = events.filter(event => !current.seen.has(event.id) && event.occurredAt >= current.since)
-        events.forEach(event => current.seen.add(event.id))
+        const isOlderMessage = event => event.kind === 'chat' && event.occurredAt < current.since
+        // AT-3442: only the default project's chat catches up on older unread messages; elsewhere they
+        // stay unseen until it is open.
+        const backlog =
+            syncedUserId === userId && conversation.projectId === user.defaultProjectId
+                ? getAnnaUnreadBacklog(events, { since: current.since, seen: current.seen, conversation })
+                : []
+        const incoming = [
+            ...backlog,
+            ...events.filter(event => !current.seen.has(event.id) && event.occurredAt >= current.since),
+        ]
+        backlog.forEach(event => current.seen.add(event.id))
+        events.forEach(event => {
+            if (!isOlderMessage(event)) current.seen.add(event.id)
+        })
         if (current.seen.size > 5000) {
             current.since = Date.now()
             current.seen = new Set(events.map(event => event.id))
@@ -226,16 +272,18 @@ export default function useAnnaActivityNotices(
         const saveArrivals = confirmed => {
             if (!confirmed.length) return
             const now = Date.now()
+            const unshared = []
             const arrivals = confirmed.map(({ source, ...event }) => {
                 const entry = history.append(userId, {
                     ...event,
-                    created: arrivalTime(event, current.since, now),
+                    created: arrivalTime(event, isOlderMessage(event) ? 0 : current.since, now),
                     projectId: conversation.projectId,
                     chatId: conversation.id,
                 })
-                if (shared.current.userId === userId && !shared.current.ids.has(entry.id)) sync.publish(userId, entry)
+                if (shared.current.userId === userId && !shared.current.ids.has(entry.id)) unshared.push(entry)
                 return { ...entry, source }
             })
+            sync.publishAll(userId, unshared)
             setState(previous => ({
                 userId,
                 notices: mergeNotices(previous.userId === userId ? previous.notices : saved, arrivals),
@@ -271,6 +319,7 @@ export default function useAnnaActivityNotices(
         conversation.id,
         history,
         sync,
+        syncedUserId,
     ])
 
     // AT-3239: a card from the shared timeline only shows while its project is one of the account's

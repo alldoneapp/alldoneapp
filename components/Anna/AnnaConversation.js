@@ -55,7 +55,8 @@ import AnnaActivityMarkReadButton from './AnnaActivityMarkReadButton'
 import { markAnnaActivityRead } from './annaActivityReadState'
 import useAnnaUnreadFilter, { getAnnaMessageKey } from './useAnnaUnreadFilter'
 import { hasAnnaActivityReadTargets } from './annaActivityReadTargets'
-import { groupAnnaTimeline, isAnnaActivityInOwnChat } from './annaActivityGroups'
+import { groupAnnaTimeline } from './annaActivityGroups'
+import { getAnnaThreadKey, placeAnnaActivity } from './annaActivityPlacement'
 import AssistantProgress from '../ChatsView/ChatDV/EditorView/AssistantProgress'
 import useAnnaChatScroll from './useAnnaChatScroll'
 import { createScrollThrough } from '../ChatsView/Utils/chatEnd'
@@ -153,16 +154,10 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const trackedProjectNotices = useAnnaProjectSwitchNotices(user.uid, conversation, projectSwitch)
     const viewNotice = showNavigationNotices ? trackedViewNotice : null
     const projectNotices = showNavigationNotices ? trackedProjectNotices : []
-    const trackedActivityNotices = useAnnaActivityNotices(user.uid, conversation, active)
-    // AT-3334: a card about a message of the chat it is filed in is not shown there: the thread shows
-    // that message itself. The notice stays in the timeline (shared with other devices), its read
-    // state stays the badges', and every card about another chat or object is unchanged.
-    const activityNotices = useMemo(
-        () => trackedActivityNotices.filter(notice => !isAnnaActivityInOwnChat(notice)),
-        [trackedActivityNotices]
-    )
+    const activityNotices = useAnnaActivityNotices(user.uid, conversation, active)
     const unreadActivityIds = useAnnaUnreadActivityIds()
-    const contextNotices = [...projectNotices, ...activityNotices].sort((a, b) => a.created - b.created)
+    // AT-3442: unread messages shown here although their day is not on screen; they stay once read.
+    const carriedActivityIds = useRef(new Set())
     const assistantName = assistant?.displayName?.trim() || translate('Assistant')
     // The draft belongs to the continuous conversation, including across midnight.
     const {
@@ -556,16 +551,26 @@ const AnnaConversation = forwardRef(function AnnaConversation(
     const showProject =
         new Set(displayedThreads.map(thread => thread.projectId)).size > 1 ||
         conversation.projectId !== user.defaultProjectId
+    const placedActivity = placeAnnaActivity({
+        notices: activityNotices,
+        threads: displayedThreads,
+        conversation,
+        defaultProjectId: user.defaultProjectId,
+        unreadIds: unreadActivityIds,
+        carried: carriedActivityIds.current,
+    })
+    const getContextNotices = thread => {
+        const cards = placedActivity.get(getAnnaThreadKey(thread)) || []
+        if (unreadFilter.on) return cards
+        const switches = projectNotices.filter(
+            notice => notice.projectId === thread.projectId && notice.chatId === (thread.chatId || thread.id)
+        )
+        return [...switches, ...cards].sort((a, b) => a.created - b.created)
+    }
     // The unread activity cards on screen, for "Unread only" and its ✓✓ (AT-3075).
     const unreadShownActivity = switching
         ? []
-        : activityNotices.filter(
-              notice =>
-                  unreadActivityIds.has(notice.id) &&
-                  displayedThreads.some(
-                      thread => thread.projectId === notice.projectId && (thread.chatId || thread.id) === notice.chatId
-                  )
-          )
+        : [...placedActivity.values()].flat().filter(notice => unreadActivityIds.has(notice.id))
     const unreadFilter = useAnnaUnreadFilter({
         threads: switching ? [] : displayedThreads,
         unreadCards: unreadShownActivity,
@@ -808,11 +813,7 @@ const AnnaConversation = forwardRef(function AnnaConversation(
                                 offline={offline}
                                 reducedMotion={chatScroll.reducedMotion}
                                 shownMessages={unreadFilter.shownMessages}
-                                contextNotices={(unreadFilter.on ? activityNotices : contextNotices).filter(
-                                    notice =>
-                                        notice.projectId === thread.projectId &&
-                                        notice.chatId === (thread.chatId || thread.id)
-                                )}
+                                contextNotices={getContextNotices(thread)}
                                 unreadActivityIds={unreadActivityIds}
                                 viewNotice={isCurrentThread(thread) && !unreadFilter.on ? viewNotice : null}
                                 onSuggest={text => {
@@ -1115,8 +1116,13 @@ function AnnaThreadMessages({
     const assistantName = assistant?.displayName?.trim() || translate('Assistant')
     // AT-3046: an activity card names its project and actor only when they differ from this thread's.
     const activityContext = useMemo(
-        () => ({ projectId: thread.projectId, assistantName: assistant?.displayName || '' }),
-        [thread.projectId, assistant?.displayName]
+        () => ({
+            projectId: thread.projectId,
+            assistantName: assistant?.displayName || '',
+            // AT-3442: a card from another day than this section's also names its date.
+            dateKey: thread.dateKey || (thread.chatId || thread.id || '').match(/^AnnaChat(\d{8})/)?.[1] || '',
+        }),
+        [thread.projectId, thread.dateKey, thread.chatId, thread.id, assistant?.displayName]
     )
     const [limit, setLimit] = useState(MESSAGES_PER_PAGE)
     const chatId = thread.chatId || thread.id
