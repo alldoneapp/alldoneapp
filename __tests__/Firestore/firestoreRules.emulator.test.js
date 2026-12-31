@@ -26,6 +26,14 @@ const {
     where,
 } = require('firebase/firestore')
 
+// The real query helper runs against the emulator, so its filters cannot drift from the rules.
+const mockWorkflowClient = { db: null, readerId: null }
+jest.mock('../../utils/backends/firestore', () => ({
+    getDb: () => mockWorkflowClient.db,
+    getLoggedUserAccessReaderId: () => mockWorkflowClient.readerId,
+}))
+const { getOpenTasksReviewedBy } = require('../../utils/backends/workflowStepTasks')
+
 const PROJECT_ID = 'project-a'
 const OTHER_PROJECT_ID = 'project-b'
 const MOVE_TARGET_PROJECT_ID = 'project-c'
@@ -3405,6 +3413,116 @@ describe('task identity fields', () => {
         await assertSucceeds(updateDoc(taskRef(memberDb(), 'moved-task'), { workflowStepMove: stamp() }))
         // A project move re-creates the document in the browser with the stamp it had.
         await assertSucceeds(setDoc(taskRef(memberDb(), 'moved-copy'), baseTask({ workflowStepMove: serverStamp })))
+    })
+})
+
+describe('editing or removing a workflow step', () => {
+    const REVIEWER_ID = 'reviewing-assistant'
+    const tasksPath = `items/${PROJECT_ID}/tasks`
+    const ids = docs => docs.map(taskDoc => taskDoc.id).sort()
+    const workflowTask = (overrides = {}) => ({
+        projectId: PROJECT_ID,
+        userId: MEMBER_ID,
+        userIds: [MEMBER_ID, REVIEWER_ID],
+        stepHistory: [-1, 'step-1'],
+        currentReviewerId: REVIEWER_ID,
+        done: false,
+        parentId: null,
+        parentDone: false,
+        isSubtask: false,
+        isPublicFor: [0],
+        readerIds: [MEMBER_ID, TEAMMATE_ID],
+        ...overrides,
+    })
+    const signInAs = userId => {
+        mockWorkflowClient.db = testEnv.authenticatedContext(userId).firestore()
+        mockWorkflowClient.readerId = userId
+        return mockWorkflowClient.db
+    }
+
+    beforeEach(async () => {
+        const tasks = {
+            'step-task': workflowTask(),
+            'step-subtask': workflowTask({ parentId: 'step-task', isSubtask: true }),
+            'step-private': workflowTask({ isPublicFor: [MEMBER_ID], readerIds: [MEMBER_ID] }),
+            'step-open': workflowTask({ userIds: [MEMBER_ID], stepHistory: [-1], currentReviewerId: MEMBER_ID }),
+            'step-done': workflowTask({ done: true }),
+            'step-assistant-task': workflowTask({
+                userId: REVIEWER_ID,
+                userIds: [REVIEWER_ID, REVIEWER_ID, MEMBER_ID],
+                stepHistory: ['step-0', 'step-1', 'step-2'],
+                workflowTask: true,
+                workflowPayerUserId: TEAMMATE_ID,
+            }),
+        }
+        await testEnv.withSecurityRulesDisabled(async context => {
+            const db = context.firestore()
+            await Promise.all(Object.entries(tasks).map(([id, data]) => setDoc(doc(db, `${tasksPath}/${id}`), data)))
+        })
+    })
+
+    it("lets a member load the tasks of the step, their own and a teammate's", async () => {
+        signInAs(MEMBER_ID)
+        const own = await getOpenTasksReviewedBy(PROJECT_ID, MEMBER_ID, REVIEWER_ID)
+        expect(ids(own.tasks)).toEqual(['step-private', 'step-task'])
+        expect(ids(own.subtasks)).toEqual(['step-subtask'])
+
+        const assistantOwned = await getOpenTasksReviewedBy(PROJECT_ID, REVIEWER_ID, REVIEWER_ID)
+        expect(ids(assistantOwned.tasks)).toEqual(['step-assistant-task'])
+
+        signInAs(TEAMMATE_ID)
+        const teammates = await getOpenTasksReviewedBy(PROJECT_ID, MEMBER_ID, REVIEWER_ID)
+        expect(ids(teammates.tasks)).toEqual(['step-task'])
+    })
+
+    it('denies the query to an outsider and without the readerIds filter', async () => {
+        signInAs(OUTSIDER_ID)
+        await assertFails(getOpenTasksReviewedBy(PROJECT_ID, MEMBER_ID, REVIEWER_ID))
+
+        // The query that left "delete step" stuck: the reviewer filter took the place of readerIds.
+        const memberDb = signInAs(MEMBER_ID)
+        await assertFails(
+            getDocs(
+                query(
+                    collection(memberDb, tasksPath),
+                    where('userId', '==', MEMBER_ID),
+                    where('done', '==', false),
+                    where('userIds', 'array-contains', REVIEWER_ID),
+                    where('parentId', '==', null)
+                )
+            )
+        )
+    })
+
+    it('lets the member remove the step and move its tasks on in one batch', async () => {
+        const memberDb = signInAs(MEMBER_ID)
+        const taskRef = doc(memberDb, `${tasksPath}/step-task`)
+        const batch = writeBatch(memberDb)
+        batch.update(doc(memberDb, `users/${MEMBER_ID}`), { [`workflow.${PROJECT_ID}.step-1`]: deleteField() })
+        batch.update(taskRef, {
+            stepHistory: arrayRemove('step-1'),
+            userIds: [MEMBER_ID],
+            currentReviewerId: MEMBER_ID,
+            'estimations.step-1': deleteField(),
+        })
+        batch.update(taskRef, {
+            stepHistory: arrayUnion('step-2'),
+            userIds: [MEMBER_ID, TEAMMATE_ID],
+            currentReviewerId: TEAMMATE_ID,
+        })
+        await assertSucceeds(batch.commit())
+
+        const moved = (await getDoc(taskRef)).data()
+        expect(moved.stepHistory).toEqual([-1, 'step-2'])
+        expect(moved.currentReviewerId).toBe(TEAMMATE_ID)
+    })
+
+    it('needs the payer stamp to take a step out of an assistant workflow task', async () => {
+        const taskRef = doc(signInAs(MEMBER_ID), `${tasksPath}/step-assistant-task`)
+        const removal = { stepHistory: arrayRemove('step-1'), userIds: [REVIEWER_ID, MEMBER_ID] }
+
+        await assertFails(updateDoc(taskRef, removal))
+        await assertSucceeds(updateDoc(taskRef, { ...removal, workflowPayerUserId: MEMBER_ID }))
     })
 })
 

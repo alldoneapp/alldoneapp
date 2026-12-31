@@ -368,6 +368,7 @@ import {
     isGlobalAssistant,
 } from '../../components/AdminPanel/Assistants/assistantsHelper'
 import {
+    buildWorkflowPayerStamp,
     createGenericTaskWhenMention,
     setTaskDueDate,
     setTaskNote,
@@ -2676,6 +2677,8 @@ export const updateRemovedWorkflowStepTaks = (projectId, tasks, steps, stepId, p
                     stepHistory: firebase.firestore.FieldValue.arrayRemove(stepId),
                     userIds: task.userIds,
                     currentReviewerId: task.userIds[task.userIds.length - 1],
+                    // The rules let only its payer change an assistant workflow task's step.
+                    ...buildWorkflowPayerStamp(task),
                     [`estimations.${stepId}`]: firebase.firestore.FieldValue.delete(),
                 })
 
@@ -2697,6 +2700,10 @@ export const updateRemovedWorkflowStepTaks = (projectId, tasks, steps, stepId, p
                         })
                     } else {
                         setTaskStatus(projectId, taskDoc.id, true, task.userId, task, '', false, null, null)
+                        // This batch commits after setTaskStatus, so it must not hand the done task back.
+                        batch.update(db.doc(`items/${projectId}/tasks/${taskDoc.id}`), {
+                            currentReviewerId: DONE_STEP,
+                        })
                     }
                 }
             }
@@ -2735,6 +2742,10 @@ export const updateRemovedWorkflowStepSubtaks = (projectId, tasks, steps, stepId
                         batch.update(db.doc(`items/${projectId}/tasks/${taskDoc.id}`), {
                             userIds: [...task.userIds, nextReviewerUid],
                             currentReviewerId: nextReviewerUid,
+                        })
+                    } else {
+                        batch.update(db.doc(`items/${projectId}/tasks/${taskDoc.id}`), {
+                            currentReviewerId: DONE_STEP,
                         })
                     }
                 }

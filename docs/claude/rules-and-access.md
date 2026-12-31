@@ -17,6 +17,19 @@ open on purpose (that is what "With link" means). Ids already harvested keep wor
 project is made private. Pinned by the incident case in the `project membership authority` block of
 `__tests__/Firestore/firestoreRules.emulator.test.js`.
 
+## A task list query must filter on a reader field (workflow steps, 2026-12-31)
+
+Rules are not filters: a LIST on `items/{pid}/tasks` is allowed only when the query itself carries a
+reader field (`readerIds array-contains <uid>`, `roleIdsVisibleTo.<uid>`, ...). Without one it is
+`permission-denied` whatever tasks exist, and since a query takes a single `array-contains`, a second one
+(for example on `userIds`) has to be matched in the client. The four queries behind removing a workflow
+step and changing its reviewer (users and assistants) were missed when the rules were tightened in August
+2026, so "Proceed" in the confirm popup did nothing: the rejection was swallowed. They now share
+`getOpenTasksReviewedBy` (`utils/backends/workflowStepTasks.js`), the writes are awaited, and
+`ConfirmPopup` / `EditStep` show the failure. Taking a step out of an assistant workflow task also needs
+the payer stamp (`buildWorkflowPayerStamp`). Pinned by the `editing or removing a workflow step` block of
+the rules emulator suite, which runs the real helper, and by `utils/backends/workflowStepTasks.test.js`.
+
 ## A note's public link opens one note of a private project (2026-11-19)
 
 Whoever may edit a note can set `publicLinkEnabled: true` on it from "Copy link" in the note view

@@ -73,6 +73,7 @@ export default function ConfirmPopup() {
     const dispatch = useDispatch()
     const showConfirmPopupData = useSelector(state => state.showConfirmPopupData)
     const [processing, setProcessing] = useState(false)
+    const [errorKey, setErrorKey] = useState('')
 
     const actionBtn = useRef(null)
 
@@ -93,6 +94,7 @@ export default function ConfirmPopup() {
     const hidePopup = e => {
         if (e) e.preventDefault()
         setProcessing(false)
+        setErrorKey('')
         dispatch([hideFloatPopup(), hideConfirmPopup()])
     }
 
@@ -100,6 +102,7 @@ export default function ConfirmPopup() {
         const { loggedUser, loggedUserProjects } = store.getState()
 
         if (e) e.preventDefault()
+        if (processing) return
 
         const { trigger, object } = showConfirmPopupData
 
@@ -222,10 +225,18 @@ export default function ConfirmPopup() {
             case CONFIRM_POPUP_TRIGGER_DELETE_WORKFLOW_STEP: {
                 const { projectIndex, userUid, stepId, steps, reviewerUid, ownerType } = object
                 const project = loggedUserProjects[projectIndex]
-                await (ownerType === 'assistant'
-                    ? removeAssistantWorkflowStep(project, userUid, stepId, steps, reviewerUid)
-                    : removeUserWorkflowStep(project, userUid, stepId, steps, reviewerUid))
-                hidePopup()
+                setErrorKey('')
+                setProcessing(true)
+                try {
+                    await (ownerType === 'assistant'
+                        ? removeAssistantWorkflowStep(project, userUid, stepId, steps, reviewerUid)
+                        : removeUserWorkflowStep(project, userUid, stepId, steps, reviewerUid))
+                    hidePopup()
+                } catch (error) {
+                    console.error('Could not delete workflow step', error)
+                    setProcessing(false)
+                    setErrorKey('The workflow step could not be deleted. Please try again.')
+                }
                 break
             }
 
@@ -358,6 +369,14 @@ export default function ConfirmPopup() {
                         </Text>
                         {object.headerExclamationSentence && (
                             <Text style={[styles.body2, { color: '#ffffff' }]}>{object.headerExclamationSentence}</Text>
+                        )}
+                        {!!errorKey && (
+                            <Text
+                                accessibilityRole="alert"
+                                style={[styles.body2, { color: '#ffffff', marginTop: 8, maxWidth: 320 }]}
+                            >
+                                {translate(errorKey)}
+                            </Text>
                         )}
                     </View>
                     <View style={{ flexDirection: 'row', flex: 0 }}>

@@ -8,7 +8,7 @@ import store from '../../redux/store'
 import { setWorkflowStep, showConfirmPopup, showFloatPopup } from '../../redux/actions'
 import styles, { colors } from '../styles/global'
 import SendTo from './SendTo'
-import { CONFIRM_POPUP_TRIGGER_DELETE_WORKFLOW_STEP } from '../UIComponents/ConfirmPopup'
+import { CONFIRM_POPUP_TRIGGER_DELETE_WORKFLOW_STEP, CONFIRM_POPUP_TRIGGER_INFO } from '../UIComponents/ConfirmPopup'
 import { execShortcutFn } from '../../utils/HelperFunctions'
 import CustomTextInput3 from '../Feeds/CommentsTextInput/CustomTextInput3'
 import { FEED_USER_WORKFLOW_CHANGED } from '../Feeds/Utils/FeedsConstants'
@@ -193,30 +193,53 @@ class EditStep extends Component {
                 const updatePromise = isAssistantWorkflow
                     ? modifyAssistantWorkflowStep(project.id, user.uid, step.id, stepCopy, step.reviewerUid)
                     : modifyUserWorkflowStep(project.id, user.uid, step.id, stepCopy, step.reviewerUid)
-                updatePromise.then(onDoneUpdatingStep)
-                if (!isAssistantWorkflow && stepCopy.reviewerUid !== step.reviewerUid) {
-                    createWorkflowStepFeed(
-                        project.id,
-                        step.reviewerUid,
-                        user.uid,
-                        step.description,
-                        FEED_USER_WORKFLOW_CHANGED,
-                        stepCopy.reviewerUid
-                    )
-                }
-                if (!isAssistantWorkflow && stepCopy.description !== step.description) {
-                    createWorkflowStepFeedChangeTitle(
-                        project.id,
-                        step.reviewerUid,
-                        user.uid,
-                        step.description,
-                        stepCopy.description
-                    )
-                }
+                updatePromise
+                    .then(() => {
+                        if (!isAssistantWorkflow) this.createUpdateFeeds(project.id, stepCopy)
+                    }, this.showUpdateError)
+                    .then(onDoneUpdatingStep)
                 onCancelAction()
             }
         }
         Keyboard.dismiss()
+    }
+
+    createUpdateFeeds = (projectId, stepCopy) => {
+        const { user, step } = this.props
+        if (stepCopy.reviewerUid !== step.reviewerUid) {
+            createWorkflowStepFeed(
+                projectId,
+                step.reviewerUid,
+                user.uid,
+                step.description,
+                FEED_USER_WORKFLOW_CHANGED,
+                stepCopy.reviewerUid
+            )
+        }
+        if (stepCopy.description !== step.description) {
+            createWorkflowStepFeedChangeTitle(
+                projectId,
+                step.reviewerUid,
+                user.uid,
+                step.description,
+                stepCopy.description
+            )
+        }
+    }
+
+    // The editor is closed by the time the save settles, so the failure needs a popup of its own.
+    showUpdateError = error => {
+        console.error('Could not save workflow step', error)
+        store.dispatch([
+            showFloatPopup(),
+            showConfirmPopup({
+                trigger: CONFIRM_POPUP_TRIGGER_INFO,
+                object: {
+                    headerText: 'The workflow step could not be saved',
+                    headerQuestion: 'Your change was not applied. Please try again.',
+                },
+            }),
+        ])
     }
 
     deleteStep = () => {

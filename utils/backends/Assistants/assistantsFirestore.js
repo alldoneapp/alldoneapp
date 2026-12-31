@@ -15,6 +15,8 @@ import {
     updateRemovedWorkflowStepTaks,
     uploadAvatarPhotos,
 } from '../firestore'
+import { awaitWriteAck } from '../offlineWriteAck'
+import { getOpenTasksReviewedBy } from '../workflowStepTasks'
 import { BatchWrapper } from '../../../functions/BatchWrapper/batchWrapper'
 import store from '../../../redux/store'
 import { setAssistantsInProject, setGlobalAssistants } from '../../../redux/actions'
@@ -478,22 +480,7 @@ export async function modifyAssistantWorkflowStep(projectId, assistantId, stepId
 
     if (newStep.reviewerUid !== oldReviewerUid) {
         const parentTasksIndices = {}
-        const [tasks, subtasks] = await Promise.all([
-            getDb()
-                .collection(`items/${projectId}/tasks`)
-                .where('userId', '==', assistantId)
-                .where('done', '==', false)
-                .where('userIds', 'array-contains', oldReviewerUid)
-                .where('parentId', '==', null)
-                .get(),
-            getDb()
-                .collection(`items/${projectId}/tasks`)
-                .where('userId', '==', assistantId)
-                .where('parentDone', '==', false)
-                .where('userIds', 'array-contains', oldReviewerUid)
-                .where('parentId', '>', '')
-                .get(),
-        ])
+        const { tasks, subtasks } = await getOpenTasksReviewedBy(projectId, assistantId, oldReviewerUid)
 
         updateAssistantEditedWorkflowStepTasks(projectId, tasks, stepId, newStep.reviewerUid, parentTasksIndices, batch)
         updateAssistantEditedWorkflowStepTasks(
@@ -506,7 +493,7 @@ export async function modifyAssistantWorkflowStep(projectId, assistantId, stepId
         )
     }
 
-    await batch.commit()
+    await awaitWriteAck(batch.commit(), 'modify assistant workflow step')
 }
 
 export async function removeAssistantWorkflowStep(project, assistantId, stepId, steps, reviewerUid) {
@@ -520,27 +507,12 @@ export async function removeAssistantWorkflowStep(project, assistantId, stepId, 
         batch
     )
 
-    const [tasks, subtasks] = await Promise.all([
-        getDb()
-            .collection(`items/${project.id}/tasks`)
-            .where('userId', '==', assistantId)
-            .where('done', '==', false)
-            .where('userIds', 'array-contains', reviewerUid)
-            .where('parentId', '==', null)
-            .get(),
-        getDb()
-            .collection(`items/${project.id}/tasks`)
-            .where('userId', '==', assistantId)
-            .where('parentDone', '==', false)
-            .where('userIds', 'array-contains', reviewerUid)
-            .where('parentId', '>', '')
-            .get(),
-    ])
+    const { tasks, subtasks } = await getOpenTasksReviewedBy(project.id, assistantId, reviewerUid)
 
     const parentTasksIndices = {}
-    batch = updateRemovedWorkflowStepTaks(project.id, tasks.docs, steps, stepId, parentTasksIndices, batch)
-    batch = updateRemovedWorkflowStepSubtaks(project.id, subtasks.docs, steps, stepId, parentTasksIndices, batch)
-    await batch.commit()
+    batch = updateRemovedWorkflowStepTaks(project.id, tasks, steps, stepId, parentTasksIndices, batch)
+    batch = updateRemovedWorkflowStepSubtaks(project.id, subtasks, steps, stepId, parentTasksIndices, batch)
+    await awaitWriteAck(batch.commit(), 'remove assistant workflow step')
 }
 
 function getPromptHistoryValue(entry, promptField) {

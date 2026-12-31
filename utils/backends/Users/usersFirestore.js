@@ -30,6 +30,8 @@ import {
     updateRemovedWorkflowStepTaks,
 } from '../firestore'
 import { readDocumentDirectlyFromServer } from '../firestoreDirectRead'
+import { awaitWriteAck } from '../offlineWriteAck'
+import { getOpenTasksReviewedBy } from '../workflowStepTasks'
 import ProjectHelper from '../../../components/SettingsView/ProjectsSettings/ProjectHelper'
 import Backend from '../../BackendBridge'
 import SettingsHelper from '../../../components/SettingsView/SettingsHelper'
@@ -673,29 +675,14 @@ export async function modifyUserWorkflowStep(projectId, uid, stepId, newStepData
     const { reviewerUid } = newStep
     if (reviewerUid !== oldReviewerUid) {
         const parentTasksIndices = {}
-        const tasks = await getDb()
-            .collection(`items/${projectId}/tasks`)
-            .where('userId', '==', uid)
-            .where('done', '==', false)
-            .where('userIds', 'array-contains', oldReviewerUid)
-            .where('parentId', '==', null)
-            .get()
+        const { tasks, subtasks } = await getOpenTasksReviewedBy(projectId, uid, oldReviewerUid)
 
         batch = updateEditedWorkflowStepTaks(projectId, tasks, stepId, reviewerUid, parentTasksIndices, batch)
-
-        const subtasks = await getDb()
-            .collection(`items/${projectId}/tasks`)
-            .where('userId', '==', uid)
-            .where('parentDone', '==', false)
-            .where('userIds', 'array-contains', oldReviewerUid)
-            .where('parentId', '>', '')
-            .get()
-
         batch = updateEditedWorkflowStepTaks(projectId, subtasks, stepId, reviewerUid, parentTasksIndices, batch)
     }
 
     if (!externalBatch) {
-        batch.commit()
+        await awaitWriteAck(batch.commit(), 'modify workflow step')
     }
 }
 
@@ -733,31 +720,13 @@ export async function removeUserWorkflowStep(project, uid, stepId, steps, review
         project.id
     )
 
-    const tasks = (
-        await getDb()
-            .collection(`items/${project.id}/tasks`)
-            .where('userId', '==', uid)
-            .where('done', '==', false)
-            .where('userIds', 'array-contains', reviewerUid)
-            .where('parentId', '==', null)
-            .get()
-    ).docs
-
-    const subtasks = (
-        await getDb()
-            .collection(`items/${project.id}/tasks`)
-            .where('userId', '==', uid)
-            .where('parentDone', '==', false)
-            .where('userIds', 'array-contains', reviewerUid)
-            .where('parentId', '>', '')
-            .get()
-    ).docs
+    const { tasks, subtasks } = await getOpenTasksReviewedBy(project.id, uid, reviewerUid)
 
     const parentTasksIndices = {}
     batch = updateRemovedWorkflowStepTaks(project.id, tasks, steps, stepId, parentTasksIndices, batch)
     batch = updateRemovedWorkflowStepSubtaks(project.id, subtasks, steps, stepId, parentTasksIndices, batch)
 
-    batch.commit()
+    await awaitWriteAck(batch.commit(), 'remove workflow step')
 
     removeWorkflowStepFeedChain(project.id, steps, uid, stepId)
 }
