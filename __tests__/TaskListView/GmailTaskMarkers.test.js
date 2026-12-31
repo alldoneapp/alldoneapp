@@ -7,6 +7,7 @@ import { getGmailTaskWebUrl, isGmailLabelFollowUpTask, isInboxSummaryGmailTask }
 
 jest.mock('../../components/UIControls/SocialText/SocialText', () => 'SocialText')
 jest.mock('../../components/Icon', () => 'Icon')
+jest.mock('react-redux', () => ({ useSelector: selector => selector({ smallScreenNavigation: false }) }))
 
 // leftCustomElement is always a fragment now - it also carries the leading
 // priority chip and the reminder - so its mere presence says nothing. What matters

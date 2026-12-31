@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react'
+import FlatMilestoneLine from './FlatMilestoneLine'
+import { useFlatList } from '../TaskListView/flatList'
 import { useProjectSectionAccent, useProjectSectionBorder, taskHierarchyStyles } from '../TaskListView/TaskHierarchy'
 import { StyleSheet, TouchableOpacity, View, Text } from 'react-native'
 import { useSelector, useDispatch } from 'react-redux'
@@ -34,6 +36,7 @@ export default function MilestonePresentation({
     outlined = inHierarchyCard,
 }) {
     const dispatch = useDispatch()
+    const flat = useFlatList()
     const accentColor = useProjectSectionAccent()
     const borderColor = useProjectSectionBorder()
     const usersInProject = useSelector(state => state.projectUsers[projectId])
@@ -119,6 +122,53 @@ export default function MilestonePresentation({
         }
     }, [])
 
+    const canUpdate = !loggedUser.isAnonymous && loggedUserCanUpdateObject
+    const capacityButton = milestoneHasAssigneesWithCapacity && !milestone.done && (
+        <MilestoneCapacityButton
+            showCapacityView={showCapacityView}
+            toggleShowCapacityView={toggleShowCapacityView}
+            capacityButtonBackgroundColor={capacityButtonBackgroundColor}
+        />
+    )
+    const capacityView = milestoneHasAssigneesWithCapacity && showCapacityView && !milestone.done && (
+        <MilestoneCapacityView
+            projectId={projectId}
+            automaticCapacity={automaticCapacity}
+            assigneesCapacityDates={assigneesCapacityDates}
+            milestoneId={milestone.id}
+            milestoneAssignees={usersInProject}
+            milestoneCapacity={milestoneCapacity}
+            disableTagsActions={!canUpdate}
+        />
+    )
+    const moreButton = !hideMoreButton && canUpdate && (
+        <MilestoneMoreButton
+            projectId={projectId}
+            milestone={milestone}
+            firstMilestoneId={firstMilestoneId}
+            goals={goals}
+        />
+    )
+
+    if (flat) {
+        return (
+            <>
+                <FlatMilestoneLine
+                    projectId={projectId}
+                    milestone={milestone}
+                    previousMilestoneDate={previousMilestoneDate}
+                    onPress={onPress}
+                    disabled={!canUpdate}
+                >
+                    {milestone.done && <MilestoneDoneDateTag date={doneDate} />}
+                    {capacityButton}
+                    {moreButton}
+                </FlatMilestoneLine>
+                {capacityView}
+            </>
+        )
+    }
+
     return (
         <View
             style={[
@@ -181,13 +231,7 @@ export default function MilestonePresentation({
                         }
                     >
                         {milestone.done && <MilestoneDoneDateTag date={doneDate} />}
-                        {milestoneHasAssigneesWithCapacity && !milestone.done && (
-                            <MilestoneCapacityButton
-                                showCapacityView={showCapacityView}
-                                toggleShowCapacityView={toggleShowCapacityView}
-                                capacityButtonBackgroundColor={capacityButtonBackgroundColor}
-                            />
-                        )}
+                        {capacityButton}
                     </View>
                 </View>
                 <MilestoneStatistics
@@ -198,28 +242,9 @@ export default function MilestonePresentation({
                 />
             </TouchableOpacity>
 
-            {!hideMoreButton && !loggedUser.isAnonymous && loggedUserCanUpdateObject && (
-                <View style={localStyles.moreButtonContainer}>
-                    <MilestoneMoreButton
-                        projectId={projectId}
-                        milestone={milestone}
-                        firstMilestoneId={firstMilestoneId}
-                        goals={goals}
-                    />
-                </View>
-            )}
+            {moreButton && <View style={localStyles.moreButtonContainer}>{moreButton}</View>}
 
-            {milestoneHasAssigneesWithCapacity && showCapacityView && !milestone.done && (
-                <MilestoneCapacityView
-                    projectId={projectId}
-                    automaticCapacity={automaticCapacity}
-                    assigneesCapacityDates={assigneesCapacityDates}
-                    milestoneId={milestone.id}
-                    milestoneAssignees={usersInProject}
-                    milestoneCapacity={milestoneCapacity}
-                    disableTagsActions={loggedUser.isAnonymous || !loggedUserCanUpdateObject}
-                />
-            )}
+            {capacityView}
             {outlined && (
                 <View
                     pointerEvents="none"

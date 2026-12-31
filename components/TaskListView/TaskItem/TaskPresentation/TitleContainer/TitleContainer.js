@@ -1,11 +1,14 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { useSelector } from 'react-redux'
 
 import styles, { colors } from '../../../../styles/global'
 import SocialText from '../../../../UIControls/SocialText/SocialText'
 import { isGmailLabelFollowUpTask, isInboxSummaryGmailTask } from '../../../../../utils/Gmail/gmailTaskUtils'
 import GmailTag from '../../../../Tags/GmailTag'
 import TaskCompletionProgress from './TaskCompletionProgress'
+import { FLAT_LEADING_GAP, FLAT_TITLE_LINE_HEIGHT, flatListStyles } from '../../../flatList'
+import { clampFlatTitle, subscribeToFontsLoaded } from './flatTitle'
 import {
     TITLE_TEXT_MAX_HEIGHT,
     clampPopupTitleBeforeBadges,
@@ -39,7 +42,11 @@ export default function TitleContainer({
     trailingTagsWidth,
     titleTextOverflows,
     setTitleTextOverflows,
+    // AT-3448: lines a title may take in the flat list; 0 elsewhere.
+    flatMaxLines = 0,
 }) {
+    const flat = flatMaxLines > 0
+    const mobile = useSelector(state => state.smallScreenNavigation)
     // Gmail label follow-up: the "Email" badge. An inbox-summary email task shows the envelope
     // with its unread count instead (outside the by-time layout; it used to sit beside the title).
     // Both open the mail on click (`GmailTag` stops the event, so the row does not open).
@@ -84,6 +91,8 @@ export default function TitleContainer({
     // line). Re-read on every reflow and whenever the title changes, because an edit can move the
     // text to another line without changing the box size. See `titleBadgeLayout.js`.
     const measureTitleText = boxHeight => {
+        // The badges are not in the title's way there, so nothing but the cut depends on its text.
+        if (flat) return clampInFlatList()
         const endMarkerOffsetTop = measureEndMarkerOffsetTop(elementId)
         setTaskTitleIsMultiline(isTitleTextMultiline({ endMarkerOffsetTop, boxHeight, isSubtask: task.isSubtask }))
         setTitleTextOverflows?.(!inMyDayAndNotSubtask && doesTitleTextOverflow(endMarkerOffsetTop))
@@ -100,6 +109,17 @@ export default function TitleContainer({
             isSubtask: task.isSubtask,
         })
     }
+
+    const clampInFlatList = () => {
+        if (flat) clampFlatTitle({ root: titleContainerRef.current, elementId, maxLines: flatMaxLines })
+    }
+
+    // Before paint, so a long title never shows at its full height first. A width change reaches
+    // `onTaskTitleLayout` only when the title's box changes size, which a cut title's box does.
+    const clampInFlatListRef = useRef(clampInFlatList)
+    clampInFlatListRef.current = clampInFlatList
+    useLayoutEffect(clampInFlatList)
+    useEffect(() => (flat ? subscribeToFontsLoaded(() => clampInFlatListRef.current()) : undefined), [flat])
 
     const onTaskTitleLayout = ({ nativeEvent: { layout } }) => {
         titleHeightRef.current = layout.height
@@ -132,9 +152,11 @@ export default function TitleContainer({
     return (
         <View
             ref={titleContainerRef}
+            dataSet={flat ? { flatTitle: 'true' } : undefined}
             style={[
                 localStyles.descriptionContainer,
                 task.isSubtask ? localStyles.descriptionContainerSubtask : undefined,
+                flat && localStyles.flatContainer,
             ]}
         >
             <SocialText
@@ -144,9 +166,12 @@ export default function TitleContainer({
                     task.isSubtask ? styles.body2 : styles.body1,
                     localStyles.descriptionText,
                     task.isSubtask ? localStyles.descriptionTextSubtask : undefined,
+                    flat && flatListStyles.title,
+                    flat && !mobile && !task.isSubtask && flatListStyles.titleOnDesktop,
+                    flat && localStyles.flatText,
                     task.isSubtask && task.done ? { color: colors.Text03 } : undefined,
                     useCommentPopupTextColor ? { color: colors.UtilityBlue100 } : undefined,
-                    {
+                    !flat && {
                         maxHeight: useCommentPopupTextColor
                             ? TITLE_TEXT_MAX_HEIGHT
                             : getTitleMaxHeight({ spacerWidth: trailingSpacerWidth, isSubtask: task.isSubtask }),
@@ -173,7 +198,9 @@ export default function TitleContainer({
                 trailingSpacerWidth={trailingSpacerWidth}
                 trailingSpacerHeight={getTitleLinePitch(task.isSubtask)}
                 // AT-3217 — see `flowLeadingChips` above.
-                leadingChipsLineHeight={flowLeadingChips ? getTitleLinePitch(task.isSubtask) : undefined}
+                leadingChipsLineHeight={
+                    flat ? FLAT_TITLE_LINE_HEIGHT : flowLeadingChips ? getTitleLinePitch(task.isSubtask) : undefined
+                }
             >
                 {titleText}
             </SocialText>
@@ -198,6 +225,16 @@ const localStyles = StyleSheet.create({
         flexGrow: 1,
         paddingLeft: 12,
         flex: 1,
+    },
+    // Grow from zero, so a long title never pushes the info beside it out of the row.
+    flatContainer: {
+        paddingLeft: FLAT_LEADING_GAP,
+        width: 0,
+        minWidth: 0,
+    },
+    flatText: {
+        marginTop: 0,
+        marginBottom: 0,
     },
     descriptionContainerSubtask: {
         paddingLeft: 10,

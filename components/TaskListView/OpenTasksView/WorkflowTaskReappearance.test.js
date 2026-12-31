@@ -81,7 +81,6 @@ jest.mock('../Header/ProjectHeader', () => 'ProjectHeader')
 jest.mock('./NeedShowMoreOpenTasksButton', () => 'NeedShowMoreOpenTasksButton')
 jest.mock('./BottomShowMoreButtonContainer', () => 'BottomShowMoreButtonContainer')
 jest.mock('../OKRs/OKRSection', () => 'OKRSection')
-jest.mock('../Header/UpcomingMilestoneRow', () => 'UpcomingMilestoneRow')
 jest.mock('../PriorityFilters/TaskFiltersLine', () => 'TaskFiltersLine')
 jest.mock('../../MyDayView/AssistantLine/AssistantLine', () => 'AssistantLine')
 jest.mock('../../MyDayView/AssistantLine/useAssistantLineSwitch', () => ({

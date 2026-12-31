@@ -1201,3 +1201,15 @@ them in the overlay card, clear of the ring. Screenshots land in `at3427/.build-
 ```bash
 node browser-tests/at3427/run.js [--skip-build]
 ```
+
+### `at3448/` — the flat list on the task board and in the goals view
+
+Real project strips, goal rows and task rows, and the real `MilestonesListByProject` fed through the store,
+on 320 to 1100px, light and dark. Asserts that nothing runs past the edge, the strip has its height and
+stays at the top while its rows scroll, all titles start at one edge beside their checkbox, long titles are
+cut after two lines (one on desktop) also when the fonts load late, the info line is plain text in its place,
+and only the focused task has the bar. Screenshots land in `at3448/.build/` (or `$AT3448_SHOTS`). No network.
+
+```bash
+node browser-tests/at3448/run.js
+```

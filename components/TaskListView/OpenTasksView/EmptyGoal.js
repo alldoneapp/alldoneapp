@@ -17,11 +17,12 @@ import useGoalPostponeMotion from './goalPostponeMotion'
 import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
 import { isGoalHiddenByProjectPostpone } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import {
-    useTaskHierarchy,
+    useTaskHierarchyFrame,
     useProjectSectionBorder,
     taskHierarchyStyles,
     TaskHierarchyGoalOutline,
 } from '../TaskHierarchy'
+import { useFlatList } from '../flatList'
 
 export default function EmptyGoal({
     goal,
@@ -33,7 +34,8 @@ export default function EmptyGoal({
     exitRunId = 0,
     postponeMotionEnabled = false,
 }) {
-    const taskHierarchy = useTaskHierarchy()
+    const taskHierarchy = useTaskHierarchyFrame()
+    const flat = useFlatList()
     const projectBorderColor = useProjectSectionBorder()
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
@@ -156,7 +158,7 @@ export default function EmptyGoal({
                     {accessGranted &&
                         loggedUserCanUpdateObject &&
                         (isActiveOrganizeMode ? (
-                            <SortModeActiveInfo containerStyle={{ paddingLeft: 8 }} />
+                            <SortModeActiveInfo containerStyle={{ paddingLeft: flat ? 16 : 8 }} />
                         ) : (
                             <NewTaskSection
                                 projectId={projectId}

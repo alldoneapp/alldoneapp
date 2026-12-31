@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { useFlatList } from './flatList'
 import { View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import { setDomAttributes } from '../../utils/setDomAttributes'
@@ -38,6 +39,7 @@ export default function ParentTaskContainer({
         isObservedTask || isToReviewTask || isSuggested || isPending ? null : postponeEntry
     )
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
     const isFocusedTaskItem = useSelector(state => state.focusedTaskItem.id === task.id)
@@ -122,7 +124,7 @@ export default function ParentTaskContainer({
     return (
         <View
             ref={parentRef}
-            style={[containerStyle, taskHierarchy && showSubTaskList && taskHierarchyStyles.taskFamily]}
+            style={[containerStyle, taskHierarchy && !flat && showSubTaskList && taskHierarchyStyles.taskFamily]}
         >
             {(loggedUserCanUpdateObject || subtaskList.length > 0) &&
             !hidden &&

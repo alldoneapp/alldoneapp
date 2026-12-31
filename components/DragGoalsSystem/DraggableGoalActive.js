@@ -1,14 +1,22 @@
 import React from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import GoalItemPresentation from '../GoalsView/GoalItemPresentation'
+import { useFlatList } from '../TaskListView/flatList'
 
 import { themed } from '../../Themes/colorMode'
 
 const DraggableGoalActive = ({ projectId, goal, provided, isDragging }) => {
+    const flat = useFlatList()
     return (
         <div {...provided.draggableProps} ref={provided.innerRef}>
             <View style={isDragging && localStyle.shadowGoal}>
-                <GoalItemPresentation projectId={projectId} goal={goal} activeDragGoalMode={true} provided={provided} />
+                <GoalItemPresentation
+                    projectId={projectId}
+                    goal={goal}
+                    activeDragGoalMode={true}
+                    flat={flat}
+                    provided={provided}
+                />
             </View>
         </div>
     )

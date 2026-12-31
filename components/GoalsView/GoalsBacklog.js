@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useFlatList } from '../TaskListView/flatList'
 import { View } from 'react-native'
 import { TaskHierarchyGroup, useProjectSectionBorder } from '../TaskListView/TaskHierarchy'
 import { useSelector } from 'react-redux'
@@ -22,6 +23,7 @@ export default function GoalsBacklog({
     closeEdition,
     previousMilestoneDate,
 }) {
+    const flat = useFlatList()
     const borderColor = useProjectSectionBorder()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const currentUserId = useSelector(state => state.currentUser.uid)
@@ -77,7 +79,7 @@ export default function GoalsBacklog({
 
     return (
         (filtersArray.length === 0 || filteredGoals.length > 0) && (
-            <View style={{ marginBottom: 24 }}>
+            <View style={!flat && { marginBottom: 24 }}>
                 <AutomaticMilestonesNote projectId={projectId} projectIndex={projectIndex} />
                 <TaskHierarchyGroup borderColor={borderColor}>
                     <GoalsBacklogHeader

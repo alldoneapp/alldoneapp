@@ -568,3 +568,36 @@ with 8px gaps (12px after open) plus Save: 350px. react-native-web Views default
 - Pinned by `TaskEditorLayout.test.js`, the AT-3324 block of `SecondaryButtonsArea.test.js` and
   `browser-tests/at3324` (real `NewTaskSection` / `TaskItem` editors, Chromium and WebKit, Duo
   geometry with keyboard open/closed, 320 to 1280px). Not verified on a real iPhone Duo.
+
+## The flat list (AT-3448, 2026-12-31)
+
+Task boards (Open, Done, Pending) and the goals view show a project as a coloured strip with its rows
+directly on the page: no cards, no frames, 1px dividers. A goal has its progress as a ring in the column
+where tasks have their checkbox. `ProjectSection flat` turns it on and provides `FlatListContext`
+(`components/TaskListView/flatList.js`, with the shared insets, colours and styles). Notes, Chats,
+Contacts, Wiki, Artifacts and the timeline in an assistant's profile keep the cards.
+
+- **The context reaches popups.** React context passes through portals, so the comment popup, which draws
+  the same task row, sees `flat` too. `TaskPresentation` therefore computes its own value (not in the
+  popup, not in My Day) and provides it again for its children. Anything new that is also drawn in a
+  popup must do the same.
+- **Title cut:** two lines on narrow widths, one on desktop, by `clampFlatTitle` (a title is a wrapping row
+  of words and chips, so CSS line clamping does not apply). It runs before paint, on layout, and on
+  `document.fonts` `loadingdone`: when the fonts arrive, the title can grow back to exactly the height
+  reported last, and no layout event follows.
+- **Info line:** the same tag components as elsewhere, made plain by `flatTaskRow.css`
+  (`data-flat-info`). A chip whose colour is its message goes in `data-keep-pill` (merge status,
+  routing, meeting review, suggested goal).
+- **The add lines are hidden, not removed.** `NewTaskSection` and `AddGoals` stay mounted, because the "+"
+  key, reopening after a rebuild and "add to this goal" open the editor through them. Adding is the plus
+  in the strip; `showLineInFlatList` shows the line where a list would be empty. The hidden line takes no
+  file drops.
+- **Milestones:** the next one is text in the strip (`FlatStripMilestone`, press opens the goals), and one
+  slim line (`FlatMilestoneLine`) in the goals view. No board mounts `UpcomingMilestoneRow` any more; only
+  `browser-tests/at2726` does, for the postpone swipe that the strip still has.
+- The strip is sticky in its section. In "All projects" it names the user only on someone else's board.
+- Not in a goal row any more, but in its edit form, menu or detail view: fixed/dynamic, the milestone
+  counter, the last comment, links in the title, the assignee.
+
+Pinned by `flatTitle.test.js`, `flatGoals.test.js`, `NewTaskSectionAddFlow.test.js`,
+`ProjectAndUserData.test.js` and `browser-tests/at3448/`.

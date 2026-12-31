@@ -1,4 +1,5 @@
 import React from 'react'
+import { flatListStyles, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import styles, { colors } from '../styles/global'
@@ -8,6 +9,7 @@ import { DEFAULT_WORKSTREAM_ID, getWorkstreamInProject } from '../Workstreams/Wo
 import Avatar from '../Avatar'
 
 export default function GoalsUserGroupHeader({ navigateToSection, userId, projectId }) {
+    const flat = useFlatList()
     const user = TasksHelper.getPeopleById(userId, projectId) || getWorkstreamInProject(projectId, userId)
     const { recorderUserId, photoURL, displayName } = user
 
@@ -17,7 +19,7 @@ export default function GoalsUserGroupHeader({ navigateToSection, userId, projec
     }`
 
     return (
-        <View style={localStyles.container}>
+        <View style={[localStyles.container, flat && flatListStyles.sectionHeading]}>
             <TouchableOpacity
                 onPress={navigateToSection}
                 style={localStyles.centeredRow}

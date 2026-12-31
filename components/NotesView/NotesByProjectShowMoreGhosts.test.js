@@ -1,6 +1,13 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
+// The real ProjectSection reads the screen size; the notes view gets the rest from its own mocks.
+jest.mock('../TaskListView/ProjectSection', () => ({
+    __esModule: true,
+    default: 'ProjectSection',
+    ProjectSectionBody: 'ProjectSectionBody',
+}))
+
 import store from '../../redux/store'
 import Backend from '../../utils/BackendBridge'
 import NotesByProject, { getNotesViewCacheKey, limitNotesForViewCache } from './NotesByProject'

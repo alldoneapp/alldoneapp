@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useFlatList } from '../TaskListView/flatList'
 import { StyleSheet } from 'react-native'
 import { TaskHierarchyGroup, useProjectSectionBorder } from '../TaskListView/TaskHierarchy'
 
@@ -25,6 +26,7 @@ export default function MilestoneItem({
     previousMilestoneDate,
     isActiveMilestone,
 }) {
+    const flat = useFlatList()
     const borderColor = useProjectSectionBorder()
     const activeDragGoalMode = useSelector(state => state.activeDragGoalMode === milestone.id)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
@@ -104,7 +106,7 @@ export default function MilestoneItem({
     return (
         (filtersArray.length === 0 || filteredGoals.length > 0) && (
             <TaskHierarchyGroup
-                style={localStyles.container}
+                style={!flat && localStyles.container}
                 pointerEvents={activeDragGoalMode ? 'none' : 'auto'}
                 borderColor={borderColor}
             >

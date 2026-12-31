@@ -1,6 +1,7 @@
 import React, { createContext, useContext } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { colors } from '../styles/global'
+import { useFlatList } from './flatList'
 
 import { adaptiveColor, alphaColor, DARK_PALETTE, modeColor, themed } from '../../Themes/colorMode'
 
@@ -22,9 +23,15 @@ export const useProjectSectionLastCommentTint = () => useContext(ProjectSectionL
 export const useProjectSectionBorder = () => useContext(ProjectSectionBorderContext)
 export const useTaskHierarchyBackground = () => useContext(TaskHierarchyBackgroundContext)
 export const useTaskHierarchy = () => useContext(TaskHierarchyContext)
+// AT-3448: whether a goal and its tasks get a frame. The flat list keeps the grouping without it.
+export const useTaskHierarchyFrame = () => {
+    const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
+    return taskHierarchy && !flat
+}
 
 export function TaskHierarchyGroup({ children, style, pointerEvents, borderColor, bottomSpacing = 8 }) {
-    const enabled = useTaskHierarchy()
+    const enabled = useTaskHierarchyFrame()
     const projectBorderColor = useProjectSectionBorder()
     const outlineColor = borderColor || projectBorderColor
     return (
@@ -46,7 +53,7 @@ export function TaskHierarchyGroup({ children, style, pointerEvents, borderColor
 
 // Draw the edge above row backgrounds without clipping swipe actions or popovers.
 export function TaskHierarchyGoalOutline({ borderColor } = {}) {
-    const enabled = useTaskHierarchy()
+    const enabled = useTaskHierarchyFrame()
     const projectBorderColor = useProjectSectionBorder()
     const outlineColor = borderColor || projectBorderColor
     return enabled ? (
@@ -83,6 +90,16 @@ export const taskHierarchyStyles = StyleSheet.create({
         width: 36,
         height: 36,
         paddingHorizontal: 0,
+    },
+    // AT-3448: the plus and the menu in the flat list's project strip.
+    plainHeaderButton: {
+        width: 32,
+        minWidth: 32,
+        height: 32,
+        minHeight: 32,
+        paddingHorizontal: 0,
+        borderWidth: 0,
+        backgroundColor: 'transparent',
     },
     headerAddText: {
         color: '#FFFFFF',

@@ -14,6 +14,7 @@ import { DATE_TASK_INDEX, TODAY_DATE } from '../../../utils/backends/openTasks'
 import EditTask from '../TaskItem/EditTask'
 import { setAddTaskSectionToOpenData } from '../../../redux/actions'
 import { taskEditorLayout } from '../TaskItem/TaskEditorLayout'
+import { useFlatList } from '../flatList'
 import useTaskEditorLock from '../../../hooks/useTaskEditorLock'
 import InlineAddTaskFileDrop from '../InlineAddTaskFileDrop'
 import { getInlineAddTaskLineKey, useReopenInlineAddTaskAfterRebuild } from './inlineAddTaskReopen'
@@ -39,7 +40,14 @@ export default function NewTaskSection({
     expandTasksList,
     isLocked,
     suspendShortcut = false,
+    // AT-3448: the flat list adds through the plus in the project's strip and shows this line only
+    // where a list would otherwise be empty. It stays mounted, because the "+" key, reopening after a
+    // rebuild and "add task to this goal" all open the editor through it.
+    showLineInFlatList = false,
 }) {
+    const flat = useFlatList()
+    const showLine = !hideItemFutureTasks && (!flat || showLineInFlatList)
+
     const dispatch = useDispatch()
     const dateFormated = useSelector(
         state => state.filteredOpenTasksStore[instanceKey]?.[dateIndex]?.[DATE_TASK_INDEX] || TODAY_DATE
@@ -133,10 +141,10 @@ export default function NewTaskSection({
     }, [addTaskSectionToOpenData])
 
     // AT-2875: dropping files on this line opens the add-task popup with them attached.
-    const fileDropEnabled = !hideItemFutureTasks && !isLocked
+    const fileDropEnabled = showLine && !isLocked
 
     return (
-        <View style={taskEditorLayout.addTaskSection}>
+        <View style={!flat && taskEditorLayout.addTaskSection}>
             <InlineAddTaskFileDrop
                 projectId={projectId}
                 enabled={fileDropEnabled}
@@ -150,7 +158,7 @@ export default function NewTaskSection({
                     ref={newItemRef}
                     onToggleModal={onEditorToggle}
                     defaultComponent={
-                        !hideItemFutureTasks && (
+                        showLine && (
                             <AddTask
                                 projectId={projectId}
                                 tags={[]}

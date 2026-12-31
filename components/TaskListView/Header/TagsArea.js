@@ -1,5 +1,10 @@
 import React from 'react'
 import { useTaskHierarchy } from '../TaskHierarchy'
+import { useFlatList } from '../flatList'
+import FlatStripMilestone from './FlatStripMilestone'
+import AddTaskTag from '../../Tags/AddTaskTag'
+import AddGoalTag from '../../Tags/AddGoalTag'
+import { FEED_TASK_OBJECT_TYPE } from '../../Feeds/Utils/FeedsConstants'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
@@ -21,6 +26,7 @@ export default function TagsArea({
     showGoalMore,
 }) {
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const loggedUser = useSelector(state => state.loggedUser)
     const currentUserId = useSelector(state => state.currentUser.uid)
     const taskViewToggleSection = useSelector(state => state.taskViewToggleSection)
@@ -32,10 +38,15 @@ export default function TagsArea({
     const loggedUserCanUpdateObject =
         loggedUserIsBoardOwner || !ProjectHelper.checkIfLoggedUserIsNormalUserInGuide(projectId)
 
+    const canUseActions = loggedUserCanUpdateObject && accessGranted
+    const showTaskActions = showTaskMore && canUseActions && taskViewToggleSection === 'Open'
+    const showGoalActions = showGoalMore && canUseActions
+
     return (
         <View
             style={[localStyles.container, taskHierarchy && { height: mobile ? 36 : 32, maxHeight: mobile ? 36 : 32 }]}
         >
+            {flat && showTaskMore && <FlatStripMilestone projectId={projectId} />}
             {showWorkflow && (
                 <TouchableOpacity
                     style={localStyles.workflowIndicator}
@@ -52,7 +63,10 @@ export default function TagsArea({
                     )}
                 </TouchableOpacity>
             )}
-            {showTaskMore && loggedUserCanUpdateObject && accessGranted && taskViewToggleSection === 'Open' && (
+            {flat && showTaskActions && (
+                <AddTaskTag plain projectId={projectId} sourceType={FEED_TASK_OBJECT_TYPE} expandTaskListIfNeeded />
+            )}
+            {showTaskActions && (
                 <TaskHeaderMoreButton
                     projectIdOverride={projectId}
                     userId={currentUserId}
@@ -66,7 +80,8 @@ export default function TagsArea({
                     iconColor={taskHierarchy ? colors.Text02 : undefined}
                 />
             )}
-            {showGoalMore && loggedUserCanUpdateObject && accessGranted && (
+            {flat && showGoalActions && <AddGoalTag plain projectId={projectId} />}
+            {showGoalActions && (
                 <GoalMoreButton
                     projectId={projectId}
                     wrapperStyle={localStyles.goalMoreWrapper}

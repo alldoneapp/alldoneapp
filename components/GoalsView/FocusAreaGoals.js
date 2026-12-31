@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { FLAT_ROW_INSET, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import Icon from '../Icon'
@@ -7,6 +8,7 @@ import { translate } from '../../i18n/TranslationService'
 import { groupGoalsByFocusArea } from '../../functions/shared/goalFocusAreas'
 
 export default function FocusAreaGoals({ projectId, goals, activeDragGoalMode, children }) {
+    const flat = useFlatList()
     const catalog = useSelector(state => state.loggedUserProjectsMap?.[projectId]?.focusAreas)
     const [collapsed, setCollapsed] = useState({})
     const groups = groupGoalsByFocusArea(goals, catalog)
@@ -17,7 +19,7 @@ export default function FocusAreaGoals({ projectId, goals, activeDragGoalMode, c
         return (
             <View key={group.id || 'general'} style={localStyles.group}>
                 <TouchableOpacity
-                    style={localStyles.heading}
+                    style={[localStyles.heading, flat && { paddingHorizontal: FLAT_ROW_INSET }]}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: !isCollapsed }}
                     disabled={!!activeDragGoalMode}

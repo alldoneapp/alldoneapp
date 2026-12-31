@@ -5,6 +5,7 @@ import DismissibleItem from '../UIComponents/DismissibleItem'
 import GoalItemPresentation from './GoalItemPresentation'
 import EditGoal from './EditGoal'
 import { dismissAllPopups } from '../../utils/HelperFunctions'
+import { useFlatList } from '../TaskListView/flatList'
 import { useTaskHierarchy, useTaskHierarchyBackground } from '../TaskListView/TaskHierarchy'
 
 export default function GoalItem({
@@ -26,6 +27,7 @@ export default function GoalItem({
     toggleTasksList,
 }) {
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const hierarchyBackgroundColor = useTaskHierarchyBackground()
     const activeDragGoalMode = useSelector(state => state.activeDragGoalMode === milestoneId)
 
@@ -51,6 +53,7 @@ export default function GoalItem({
                 <GoalItemPresentation
                     hierarchyBackgroundColor={hierarchyBackgroundColor}
                     inHierarchyCard={taskHierarchy}
+                    flat={flat}
                     projectId={projectId}
                     onPress={openEditionMode}
                     goal={goal}

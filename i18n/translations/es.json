@@ -4564,5 +4564,15 @@
     "annaChannelPhoneCall": "Llamada telefónica",
     "annaChannelVoiceCall": "Llamada de voz",
     "annaChannelMacApp": "Mac App",
-    "annaChannelEmail": "Correo"
+    "annaChannelEmail": "Correo",
+    "flatList postponed": "{{count}}× aplazado",
+    "flatList percent": "{{value}} %",
+    "flatList milestone": "Hito {{date}}",
+    "flatList milestone today": "Hito hoy",
+    "flatList milestone tomorrow": "Hito mañana",
+    "flatList milestone overdue": "Hito atrasado",
+    "flatList milestone today date": "Hito hoy, {{date}}",
+    "flatList milestone overdue date": "Hito atrasado, {{date}}",
+    "flatList open tasks": "{{count}} tareas abiertas",
+    "flatList open tasks one": "1 tarea abierta"
 }

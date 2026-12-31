@@ -1,7 +1,9 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
+import store from '../../../redux/store'
 import NewTaskSection from './NewTaskSection'
+import { FlatListContext } from '../flatList'
 
 const mockAcquire = jest.fn()
 const mockRelease = jest.fn()
@@ -68,5 +70,40 @@ describe('NewTaskSection add-flow visibility (AT-2599)', () => {
 
         act(() => tree.root.findByType('EditTask').props.onCancelAction())
         expect(mockRelease).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('NewTaskSection in the flat list (AT-3448)', () => {
+    const render = props => {
+        let tree
+        act(() => {
+            tree = renderer.create(
+                <FlatListContext.Provider value={true}>
+                    <NewTaskSection projectId="project-1" instanceKey="instance" dateIndex={0} {...props} />
+                </FlatListContext.Provider>
+            )
+        })
+        return { tree }
+    }
+
+    it('draws no "add task" line but stays mounted, so the shortcut can open the editor', () => {
+        const { tree } = render()
+        expect(tree.root.findAllByType('AddTask')).toHaveLength(0)
+        const getState = jest.spyOn(store, 'getState').mockReturnValue({
+            blockShortcuts: false,
+            lastAddNewTaskDate: { projectId: 'project-1', date: new Date(2026, 8, 16).getTime() },
+        })
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))
+        })
+        expect(tree.root.findAllByType('EditTask')).toHaveLength(1)
+        getState.mockRestore()
+        act(() => tree.unmount())
+    })
+
+    it('draws the line where the list would otherwise be empty', () => {
+        const { tree } = render({ showLineInFlatList: true })
+        expect(tree.root.findAllByType('AddTask')).toHaveLength(1)
+        act(() => tree.unmount())
     })
 })

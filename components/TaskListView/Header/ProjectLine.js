@@ -1,4 +1,5 @@
 import React from 'react'
+import { flatListStyles, useFlatList } from '../flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import { dismissAllPopups, popoverToSafePosition } from '../../../utils/HelperFunctions'
@@ -37,6 +38,7 @@ function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isO
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
     const loggedUser = useSelector(state => state.loggedUser)
     const mobile = useSelector(state => state.smallScreenNavigation)
+    const flat = useFlatList()
     const dispatch = useDispatch()
 
     if (!project) return null
@@ -103,10 +105,10 @@ function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isO
         >
             <View style={[localStyles.titleContainer, { flex: 1 }]}>
                 <ColoredCircleSmall
-                    size={16}
+                    size={flat ? 12 : 16}
                     color={project.color}
                     isGuide={!!project.parentTemplateId}
-                    containerStyle={{ marginHorizontal: 4 }}
+                    containerStyle={flat ? localStyles.flatCircle : { marginHorizontal: 4 }}
                     projectId={project.id}
                 />
                 <Text
@@ -114,7 +116,9 @@ function ProjectLine({ projectIndex, user, badge, openPopover, closePopover, isO
                         styles.subtitle1,
                         localStyles.projectName,
                         textColor && { color: textColor },
-                        opensPicker && localStyles.shrinkingName,
+                        (opensPicker || flat) && localStyles.shrinkingName,
+                        flat && localStyles.flatName,
+                        flat && !mobile && flatListStyles.titleOnDesktop,
                     ]}
                     numberOfLines={1}
                 >
@@ -196,6 +200,15 @@ const localStyles = StyleSheet.create({
     },
     shrinkingName: {
         flexShrink: 1,
+    },
+    flatCircle: {
+        marginRight: 4,
+    },
+    flatName: {
+        fontSize: 15,
+        lineHeight: 20,
+        letterSpacing: 0,
+        minWidth: 0,
     },
 })
 

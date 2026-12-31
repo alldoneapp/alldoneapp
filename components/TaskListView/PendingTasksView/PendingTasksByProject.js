@@ -1,4 +1,4 @@
-import ProjectSection, { ProjectSectionBody } from '../ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../ProjectSection'
 import React, { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cloneDeep } from 'lodash'
@@ -51,6 +51,7 @@ export default function PendingTasksByProject({ project, inSelectedProject }) {
 
     return filteredTasksByDateAndStep.length > 0 || inSelectedProject ? (
         <ProjectSection
+            flat
             projectId={project.id}
             projectColor={project.color}
             selected={inSelectedProject}
@@ -64,9 +65,9 @@ export default function PendingTasksByProject({ project, inSelectedProject }) {
             />
             <ProjectSectionBody>
                 {showAssistantLine && (
-                    <View style={[localStyles.lastCommentContainer, localStyles.lastCommentContainerNoTopMargin]}>
+                    <ProjectSectionInset>
                         <AssistantLine {...assistantLineProps} />
-                    </View>
+                    </ProjectSectionInset>
                 )}
                 {filteredTasksByDateAndStep.map((item, index) => {
                     const dateFormated = item[0]
@@ -96,11 +97,5 @@ export default function PendingTasksByProject({ project, inSelectedProject }) {
 const localStyles = StyleSheet.create({
     container: {
         marginBottom: 24,
-    },
-    lastCommentContainer: {
-        marginTop: 12,
-    },
-    lastCommentContainerNoTopMargin: {
-        marginTop: 0,
     },
 })

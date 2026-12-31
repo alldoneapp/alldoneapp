@@ -4616,5 +4616,15 @@
     "annaChannelPhoneCall": "Phone call",
     "annaChannelVoiceCall": "Voice call",
     "annaChannelMacApp": "Mac App",
-    "annaChannelEmail": "Email"
+    "annaChannelEmail": "Email",
+    "flatList postponed": "{{count}}× postponed",
+    "flatList percent": "{{value}}%",
+    "flatList milestone": "Milestone {{date}}",
+    "flatList milestone today": "Milestone today",
+    "flatList milestone tomorrow": "Milestone tomorrow",
+    "flatList milestone overdue": "Milestone overdue",
+    "flatList milestone today date": "Milestone today, {{date}}",
+    "flatList milestone overdue date": "Milestone overdue, {{date}}",
+    "flatList open tasks": "{{count}} open tasks",
+    "flatList open tasks one": "1 open task"
 }

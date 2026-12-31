@@ -1,3 +1,4 @@
+import { useFlatEditorStyle } from '../TaskListView/flatList'
 import React, { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cloneDeep } from 'lodash'
@@ -30,6 +31,7 @@ export default function EditMilestone({ milestone, onCancelAction, projectId }) 
     const dispatch = useDispatch()
     const smallScreen = useSelector(state => state.smallScreen)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    const flatEditorStyle = useFlatEditorStyle()
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
     const showFloatPopup = useSelector(state => state.showFloatPopup)
     const currentUserId = useSelector(state => state.currentUser.uid)
@@ -173,7 +175,13 @@ export default function EditMilestone({ milestone, onCancelAction, projectId }) 
     const hasChanges = milestoneHasValidChanges()
 
     return (
-        <View style={[localStyles.container, smallScreenNavigation && localStyles.containerUnderBreakpoint]}>
+        <View
+            style={[
+                localStyles.container,
+                smallScreenNavigation && localStyles.containerUnderBreakpoint,
+                flatEditorStyle,
+            ]}
+        >
             <View style={localStyles.inputContainer}>
                 <CustomTextInput3
                     placeholder={translate('Write the title of the milestone')}

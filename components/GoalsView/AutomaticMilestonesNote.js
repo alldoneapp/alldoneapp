@@ -1,4 +1,5 @@
 import React from 'react'
+import { FLAT_ROW_INSET, useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
@@ -13,6 +14,7 @@ import { GOAL_MILESTONES_MODE_LINEAR, normalizeGoalMilestonesConfig } from '../.
 const SETTINGS_LINK_TOKEN = '__PROJECT_SETTINGS_LINK__'
 
 export default function AutomaticMilestonesNote({ projectId, projectIndex }) {
+    const flat = useFlatList()
     const dispatch = useDispatch()
     const project = useSelector(state => state.loggedUserProjectsMap[projectId])
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
@@ -34,7 +36,7 @@ export default function AutomaticMilestonesNote({ projectId, projectIndex }) {
     const [beforeLink, afterLink = ''] = fullText.split(SETTINGS_LINK_TOKEN)
 
     return (
-        <Text style={localStyles.note}>
+        <Text style={[localStyles.note, flat && localStyles.flatNote]}>
             {beforeLink}
             <Text style={localStyles.link} onPress={goToProjectSettings}>
                 {translate('project settings')}
@@ -51,6 +53,11 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 8,
         marginTop: -16,
         marginBottom: 28,
+    },
+    flatNote: {
+        paddingHorizontal: FLAT_ROW_INSET,
+        marginTop: 12,
+        marginBottom: 0,
     },
     link: {
         ...styles.body2,

@@ -1,5 +1,8 @@
 import v4 from 'uuid/v4'
 import React, { useState, useEffect } from 'react'
+import { translate } from '../../../i18n/TranslationService'
+import { useFlatList } from '../flatList'
+import FlatInfoText from './FlatInfoText'
 import { Image, StyleSheet, View } from 'react-native'
 import moment from 'moment'
 import { useSelector } from 'react-redux'
@@ -62,6 +65,7 @@ export default function Tags({
     needSummarize,
     inCommentPopup,
 }) {
+    const flat = useFlatList()
     const route = useSelector(state => state.route)
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
     const taskViewToggleIndex = useSelector(state => state.taskViewToggleIndex)
@@ -232,21 +236,34 @@ export default function Tags({
     }, [task.id])
 
     const tagAlignment = { marginLeft: 8 }
+    // Status chips keep their shape and colour in the flat list's grey info line (flatTaskRow.css).
+    const keepPill = tag => (flat ? <View dataSet={{ keepPill: 'true' }}>{tag}</View> : tag)
 
     return (
         <>
-            <MergeStatusTag
-                mergeRequest={task.vmMergeRequest}
-                style={[tagAlignment, tagsStyle]}
-                disabled={isActiveOrganizeMode}
-            />
-            {task.done && task.calendarData && !isSubtask && (
-                <MeetingReviewChip
-                    task={task}
-                    projectId={projectId}
-                    containerStyle={[tagAlignment, tagsStyle]}
-                    disabled={isActiveOrganizeMode || isLocked}
+            {keepPill(
+                <MergeStatusTag
+                    mergeRequest={task.vmMergeRequest}
+                    style={[!flat && tagAlignment, tagsStyle]}
+                    disabled={isActiveOrganizeMode}
                 />
+            )}
+            {task.done &&
+                task.calendarData &&
+                !isSubtask &&
+                keepPill(
+                    <MeetingReviewChip
+                        task={task}
+                        projectId={projectId}
+                        containerStyle={[!flat && tagAlignment, tagsStyle]}
+                        disabled={isActiveOrganizeMode || isLocked}
+                    />
+                )}
+            {/* First in the flat list's info line: what says most about the task (AT-3448). */}
+            {flat && task.timesPostponed >= 3 && (
+                <FlatInfoText onPress={navigateToDv} disabled={isActiveOrganizeMode || isLocked}>
+                    {translate('flatList postponed', { count: task.timesPostponed })}
+                </FlatInfoText>
             )}
             {!!commentsData && !inCommentPopup && (
                 <TaskCommentsWrapper
@@ -342,7 +359,7 @@ export default function Tags({
                     isActiveOrganizeMode={isActiveOrganizeMode}
                 />
             )}
-            {task.timesPostponed >= 3 && (
+            {!flat && task.timesPostponed >= 3 && (
                 <CounterTag
                     icon={'coffee'}
                     style={[tagAlignment, tagsStyle]}
@@ -481,14 +498,16 @@ export default function Tags({
                     disabled={isActiveOrganizeMode}
                 />
             )}
-            {!isSubtask && hasPendingGoalSuggestion(task) && (
-                <SuggestedGoalTag
-                    containerStyle={[tagAlignment, tagsStyle]}
-                    projectId={projectId}
-                    task={task}
-                    disabled={isActiveOrganizeMode || isLocked || !accessGranted || !loggedUserCanUpdateObject}
-                />
-            )}
+            {!isSubtask &&
+                hasPendingGoalSuggestion(task) &&
+                keepPill(
+                    <SuggestedGoalTag
+                        containerStyle={[!flat && tagAlignment, tagsStyle]}
+                        projectId={projectId}
+                        task={task}
+                        disabled={isActiveOrganizeMode || isLocked || !accessGranted || !loggedUserCanUpdateObject}
+                    />
+                )}
             {!needSummarize && inMyDayAndNotSubtask && (
                 <ProjectTag
                     style={[tagAlignment, tagsStyle]}
@@ -497,7 +516,12 @@ export default function Tags({
                     shrinkTextToAmountOfLetter={8}
                 />
             )}
-            {task.humanReadableId && (
+            {flat && task.humanReadableId && (
+                <FlatInfoText onPress={navigateToDv} disabled={isActiveOrganizeMode || isLocked}>
+                    {task.humanReadableId}
+                </FlatInfoText>
+            )}
+            {!flat && task.humanReadableId && (
                 <TaskIdTag
                     taskId={task.id}
                     projectId={projectId}

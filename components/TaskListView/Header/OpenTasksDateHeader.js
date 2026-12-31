@@ -1,4 +1,6 @@
 import { useTaskHierarchy, useProjectSectionAccent } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
+import { checkIfSelectedAllProjects } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import moment from 'moment'
@@ -22,6 +24,7 @@ import {
 export default function OpenTasksDateHeader({ instanceKey, projectId, dateIndex, additionalTasksAmount = 0 }) {
     const taskHierarchy = useTaskHierarchy()
     const accentColor = useProjectSectionAccent()
+    const flat = useFlatList()
     const dateFormated = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][DATE_TASK_INDEX])
     const amountTasks = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][AMOUNT_TASKS_INDEX])
     const estimation = useSelector(
@@ -33,6 +36,9 @@ export default function OpenTasksDateHeader({ instanceKey, projectId, dateIndex,
     const dayHasCalendarSection = useSelector(
         state => state.filteredOpenTasksStore[instanceKey][dateIndex][CALENDAR_TASK_INDEX].length > 0
     )
+    const amountOfDates = useSelector(state => state.filteredOpenTasksStore[instanceKey].length)
+    const inAllProjects = useSelector(state => checkIfSelectedAllProjects(state.selectedProjectIndex))
+    const calendarConnected = useSelector(state => !!state.loggedUser.apisConnected?.[projectId]?.calendar)
     const weekdays = [
         translate('Monday'),
         translate('Tuesday'),
@@ -74,13 +80,25 @@ export default function OpenTasksDateHeader({ instanceKey, projectId, dateIndex,
         amountTasks + additionalTasksAmount
     )
 
+    // AT-3448: a project's strip with only today under it needs no line saying so. It stays where it
+    // is the only place for the calendar sync button.
+    const onlyToday = isMainDay && amountOfDates === 1
+    if (flat && inAllProjects && onlyToday && (dayHasCalendarSection || !calendarConnected)) return null
+
     return (
-        <View style={[localStyles.container, isMainDay ? localStyles.containerToday : undefined]}>
+        <View
+            style={[
+                localStyles.container,
+                isMainDay ? localStyles.containerToday : undefined,
+                flat && flatListStyles.heading,
+            ]}
+        >
             <View
                 style={[
                     localStyles.innerContainer,
                     inBacklog && localStyles.inBacklogIContainer,
                     accentColor && { backgroundColor: accentColor },
+                    flat && { backgroundColor: 'transparent' },
                 ]}
             >
                 <View style={{ flex: 1, justifyContent: 'flex-start', flexDirection: 'row' }}>
@@ -94,7 +112,7 @@ export default function OpenTasksDateHeader({ instanceKey, projectId, dateIndex,
                             styles.overline,
                             localStyles.dateText,
                             taskHierarchy && { paddingLeft: 8 },
-                            inBacklog && localStyles.textBacklog,
+                            (inBacklog || flat) && localStyles.textBacklog,
                         ]}
                     >
                         {text}

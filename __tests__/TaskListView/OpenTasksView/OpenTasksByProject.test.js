@@ -45,7 +45,6 @@ jest.mock('../../../components/MyDayView/AssistantLine/useAssistantLineSwitch', 
 }))
 jest.mock('../../../utils/InitialLoad/projectDataLoader', () => ({ PROJECT_DATA_ASSISTANTS: 'assistants' }))
 jest.mock('../../../components/TaskListView/OKRs/OKRSection', () => 'OKRSection')
-jest.mock('../../../components/TaskListView/Header/UpcomingMilestoneRow', () => 'UpcomingMilestoneRow')
 jest.mock('../../../components/TaskListView/PriorityFilters/TaskFiltersLine', () => 'TaskFiltersLine')
 jest.mock('../../../components/SettingsView/ProjectsSettings/ProjectHelper', () => ({
     checkIfSelectedProject: jest.fn(projectIndex => projectIndex > -1),

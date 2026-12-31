@@ -1,4 +1,5 @@
 import React from 'react'
+import { FLAT_ROW_INSET, useFlatList } from '../TaskListView/flatList'
 import { View } from 'react-native'
 
 import DismissibleItem from '../UIComponents/DismissibleItem'
@@ -17,7 +18,11 @@ export default function AddGoals({
     refId,
     activeDragGoalMode,
     containerStyle,
+    // AT-3448: the flat list adds through the plus in the project's strip and shows this line only
+    // where there is nothing else yet. It stays mounted: the board opens its editor by `refId`.
+    showLineInFlatList = false,
 }) {
+    const flat = useFlatList()
     const setRef = ref => {
         setDismissibleRefs(ref, refId)
     }
@@ -33,11 +38,13 @@ export default function AddGoals({
     return (
         <View style={containerStyle}>
             {activeDragGoalMode ? (
-                <SortModeActiveInfo />
+                <SortModeActiveInfo containerStyle={flat && { paddingLeft: FLAT_ROW_INSET }} />
             ) : (
                 <DismissibleItem
                     ref={setRef}
-                    defaultComponent={<AddGoalsPresentation onPress={openEditionMode} />}
+                    defaultComponent={
+                        (!flat || showLineInFlatList) && <AddGoalsPresentation onPress={openEditionMode} />
+                    }
                     modalComponent={
                         <EditGoal
                             projectId={projectId}

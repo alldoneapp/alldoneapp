@@ -1,6 +1,6 @@
-import ProjectSection, { ProjectSectionBody } from '../ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../ProjectSection'
 import React, { useState, useEffect } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { cloneDeep } from 'lodash'
 import { useSelector, useDispatch } from 'react-redux'
 
@@ -69,6 +69,7 @@ export default function DoneTasksByProject({ project, inSelectedProject }) {
 
     return filteredTasksByDate.length > 0 || inSelectedProject ? (
         <ProjectSection
+            flat
             projectId={project.id}
             projectColor={project.color}
             selected={inSelectedProject}
@@ -82,9 +83,9 @@ export default function DoneTasksByProject({ project, inSelectedProject }) {
             />
             <ProjectSectionBody>
                 {showAssistantLine && (
-                    <View style={[localStyles.lastCommentContainer, localStyles.lastCommentContainerNoTopMargin]}>
+                    <ProjectSectionInset>
                         <AssistantLine {...assistantLineProps} />
-                    </View>
+                    </ProjectSectionInset>
                 )}
                 {filteredTasksByDate.map((item, index) => {
                     const dateFormated = item[0]
@@ -126,11 +127,5 @@ export default function DoneTasksByProject({ project, inSelectedProject }) {
 const localStyles = StyleSheet.create({
     container: {
         marginBottom: 16,
-    },
-    lastCommentContainer: {
-        marginTop: 12,
-    },
-    lastCommentContainerNoTopMargin: {
-        marginTop: 0,
     },
 })

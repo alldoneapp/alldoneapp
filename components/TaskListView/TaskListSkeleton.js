@@ -1,4 +1,5 @@
 import React from 'react'
+import { flatListStyles, useFlatList } from './flatList'
 import { StyleSheet, View } from 'react-native'
 
 import { translate } from '../../i18n/TranslationService'
@@ -27,6 +28,8 @@ export default function TaskListSkeleton({
     embedded = false,
 }) {
     const { pulse, reducedMotion } = useGhostPulse()
+    // AT-3448: the ghosts stand where the flat list's rows will.
+    const flat = useFlatList()
     const rows = Array.from({ length: Math.max(0, rowCount) })
 
     return (
@@ -34,7 +37,7 @@ export default function TaskListSkeleton({
             testID="task-list-loading-skeleton"
             accessibilityLabel={translate('Loading tasks')}
             accessibilityRole="progressbar"
-            style={!embedded && localStyles.container}
+            style={!embedded && !flat && localStyles.container}
         >
             {showProjectHeader && (
                 <View testID="task-project-loading-skeleton-header" style={localStyles.projectHeader}>
@@ -53,7 +56,7 @@ export default function TaskListSkeleton({
                 </View>
             )}
             {showDateHeader && (
-                <View style={localStyles.dateHeaderContainer}>
+                <View style={[localStyles.dateHeaderContainer, flat && flatListStyles.inset]}>
                     <GhostBlock style={localStyles.dateHeader} pulse={pulse} reducedMotion={reducedMotion} soft />
                 </View>
             )}
@@ -61,9 +64,11 @@ export default function TaskListSkeleton({
                 <View
                     key={taskKeys[index] || index}
                     testID="task-loading-skeleton-row"
-                    style={localStyles.taskContainer}
+                    style={[localStyles.taskContainer, flat && localStyles.flatTaskContainer]}
                 >
-                    <View style={localStyles.taskRow}>
+                    <View
+                        style={[localStyles.taskRow, flat && flatListStyles.taskRow, flat && localStyles.flatTaskRow]}
+                    >
                         <GhostBlock style={localStyles.checkbox} pulse={pulse} reducedMotion={reducedMotion} />
                         <View style={localStyles.titleContainer}>
                             <GhostBlock
@@ -152,6 +157,15 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 8,
         marginHorizontal: 8,
         borderRadius: 4,
+    },
+    flatTaskContainer: {
+        marginLeft: 0,
+        marginRight: 0,
+    },
+    // The checkbox ghost brings 8px of its own.
+    flatTaskRow: {
+        height: 44,
+        paddingVertical: 2,
     },
     checkbox: {
         width: 24,

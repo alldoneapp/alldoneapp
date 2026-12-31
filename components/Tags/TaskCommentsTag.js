@@ -1,7 +1,9 @@
 import React from 'react'
+import { useFlatList } from '../TaskListView/flatList'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 
 import Icon from '../Icon'
+import { translate } from '../../i18n/TranslationService'
 import styles, { colors, windowTagStyle } from '../styles/global'
 import { dismissAllPopups, getCustomStyle } from '../../utils/HelperFunctions'
 import { getCommentTagColors, getCommentTagParsed } from '../Feeds/Utils/HelperFunctions'
@@ -46,7 +48,11 @@ export default function TaskCommentsTag({
 }) {
     const { lastComment, lastCommentType, amount } = commentsData
     const { backgroundColor, fontColor } = getCommentTagColors(lastCommentType)
-    const parsedComment = getCommentTagParsed(lastComment, amount, compact ? 0.6 : 1)
+    // AT-3448: a task row in the flat list says "5 comments" instead of quoting the last one.
+    const flat = useFlatList() && !!compact
+    const parsedComment = flat
+        ? `${amount} ${translate(amount === 1 ? 'Comment' : 'Comments')}`
+        : getCommentTagParsed(lastComment, amount, compact ? 0.6 : 1)
 
     const onPress = () => {
         if (isOpen && !isInDetailView) {
@@ -91,12 +97,14 @@ export default function TaskCommentsTag({
             onPress={onPress}
             disabled={disabled}
         >
-            <Icon
-                accessibilityLabel={accessibilityLabel}
-                name={'message-circle'}
-                color={outline ? outlineStyle(false) : fontColor}
-                size={outline ? 14 : inDetailView ? 18 : 16}
-            />
+            {!flat && (
+                <Icon
+                    accessibilityLabel={accessibilityLabel}
+                    name={'message-circle'}
+                    color={outline ? outlineStyle(false) : fontColor}
+                    size={outline ? 14 : inDetailView ? 18 : 16}
+                />
+            )}
             <Text
                 accessibilityLabel={accessibilityLabel}
                 numberOfLines={1}

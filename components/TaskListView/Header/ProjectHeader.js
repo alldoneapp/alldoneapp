@@ -21,6 +21,9 @@ import RootSectionNavigation from '../../RootView/RootSectionNavigation'
 import { useContext } from 'react'
 import { HeaderActionsContext, ProjectSectionContext, taskHierarchyStyles } from '../TaskHierarchy'
 import { PROJECT_COLOR_SYSTEM, PROJECT_COLOR_DEFAULT } from '../../../Themes/Modern/ProjectColors'
+import { useFlatList } from '../flatList'
+import FlatStripAmount from './FlatStripAmount'
+import { ProjectSectionInset } from '../ProjectSection'
 import ProjectPostponeSwipe from './ProjectPostponeSwipe'
 import { isClickOnLineItself, lineSelectsProject, switchToProjectFromLine } from './projectLineSelection'
 
@@ -46,6 +49,8 @@ export default function ProjectHeader({
 }) {
     const dispatch = useDispatch()
     const inProjectSection = useContext(ProjectSectionContext)
+    // AT-3448: a slim strip; it stays at the top while its rows scroll by.
+    const flat = useFlatList()
 
     const currentUser = useSelector(state => state.currentUser)
     const loggedUser = useSelector(state => state.loggedUser)
@@ -118,15 +123,32 @@ export default function ProjectHeader({
                     taskHierarchyStyles.projectHeader,
                     inProjectSection && { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
                     { backgroundColor: headerBackgroundColor },
+                    flat && { borderRadius: mobile ? 0 : 9 },
                 ]}
             >
                 <HeaderActionsContext.Provider value={true}>
-                    <View style={[localStyles.container, taskHierarchyStyles.projectHeaderContent]}>
+                    <View
+                        style={[
+                            localStyles.container,
+                            taskHierarchyStyles.projectHeaderContent,
+                            flat && localStyles.flatContainer,
+                            flat && !mobile && localStyles.flatContainerDesktop,
+                        ]}
+                    >
                         {/* AT-3436: the title starts at the line's left padding on every screen size. */}
                         <ProjectAndUserData
                             projectIndex={projectIndex}
                             projectId={projectId}
-                            badge={badge}
+                            badge={
+                                flat && (showTaskMore || showGoalMore) ? (
+                                    <>
+                                        {badge}
+                                        <FlatStripAmount projectId={projectId} goals={showGoalMore} />
+                                    </>
+                                ) : (
+                                    badge
+                                )
+                            }
                             userInHeader={userInHeader}
                             headerTextColor={headerTextColor}
                         />
@@ -144,10 +166,19 @@ export default function ProjectHeader({
             </View>
         </View>
     )
+    const swipeableLine = allowProjectPostpone ? (
+        <ProjectPostponeSwipe projectId={projectId}>{line}</ProjectPostponeSwipe>
+    ) : (
+        line
+    )
     return (
         <>
-            {allowProjectPostpone ? <ProjectPostponeSwipe projectId={projectId}>{line}</ProjectPostponeSwipe> : line}
-            {showRootSectionNavigation && <RootSectionNavigation useOuterMargins={false} />}
+            {flat ? <View style={localStyles.stickyStrip}>{swipeableLine}</View> : swipeableLine}
+            {showRootSectionNavigation && (
+                <ProjectSectionInset>
+                    <RootSectionNavigation useOuterMargins={false} />
+                </ProjectSectionInset>
+            )}
         </>
     )
 }
@@ -164,6 +195,25 @@ const localStyles = StyleSheet.create({
         top: 0,
         zIndex: 1,
         backgroundColor: colors.Surface,
+    },
+    // Around the swipe wrapper, which is only as tall as the line and would leave it no room to stick.
+    stickyStrip: {
+        position: 'sticky',
+        top: 0,
+        zIndex: 2,
+        backgroundColor: colors.Surface,
+    },
+    flatContainer: {
+        height: 40,
+        minHeight: 40,
+        maxHeight: 40,
+        paddingLeft: 16,
+        paddingRight: 8,
+    },
+    flatContainerDesktop: {
+        height: 44,
+        minHeight: 44,
+        maxHeight: 44,
     },
     borderContainer: {
         borderBottomWidth: 1,

@@ -40,7 +40,6 @@ jest.mock('../../../utils/SharedHelper', () => ({
 jest.mock('./NeedShowMoreOpenTasksButton', () => 'NeedShowMoreOpenTasksButton')
 jest.mock('./BottomShowMoreButtonContainer', () => 'BottomShowMoreButtonContainer')
 jest.mock('../OKRs/OKRSection', () => 'OKRSection')
-jest.mock('../Header/UpcomingMilestoneRow', () => 'UpcomingMilestoneRow')
 jest.mock('../PriorityFilters/TaskFiltersLine', () => 'TaskFiltersLine')
 jest.mock('../TaskListSkeleton', () => 'TaskListSkeleton')
 jest.mock('../../MyDayView/AssistantLine/AssistantLine', () => 'AssistantLine')
@@ -163,7 +162,8 @@ describe('open-tasks project rendering (AT-2551, AT-2558)', () => {
             })
             expect(tree.root.findByType('OpenTasksByDate').props.taskHierarchy).toBe(expected)
             expect(countOf(tree, 'OKRSection')).toBe(assistant ? 0 : 1)
-            expect(countOf(tree, 'UpcomingMilestoneRow')).toBe(assistant ? 0 : 1)
+            // AT-3448: boards are a flat list, the timeline in an assistant's profile is not.
+            expect(tree.root.findByType(ProjectSection).props.flat).toBe(!assistant)
             act(() => tree.unmount())
         }
     )
@@ -194,7 +194,7 @@ describe('open-tasks project rendering (AT-2551, AT-2558)', () => {
         // AT-2551 stays intact: the broad FILL → SHIMMER → PULSE sweep is not reconnected.
         expect(sectionDuringExit.props.completedSweepRunId).toBeUndefined()
         expect(sectionDuringExit.props.completedSweepLineWillLeave).toBeUndefined()
-        expect(sectionDuringExit.props.style).toEqual({ marginBottom: 28 })
+        expect(sectionDuringExit.props.style).toEqual([{ marginBottom: 0 }, undefined])
 
         act(() => jest.advanceTimersByTime(TASK_COMPLETION_PROJECT_EXIT_HOLD_MS))
         expect(countOf(tree, 'ProjectHeader')).toBe(0)

@@ -20,6 +20,10 @@ jest.mock('../../styles/global', () => ({
     colors: { Text03: '#8C8C8C', Grey300: '#F2F2F2' },
     windowTagStyle: () => ({}),
 }))
+jest.mock('../flatList', () => ({ useFlatList: jest.fn(() => false) }))
+jest.mock('./FlatStripMilestone', () => 'FlatStripMilestone')
+jest.mock('../../Tags/AddTaskTag', () => 'AddTaskTag')
+jest.mock('../../Tags/AddGoalTag', () => 'AddGoalTag')
 jest.mock('../../../i18n/TranslationService', () => ({ translate: key => key }))
 jest.mock('../../../utils/SharedHelper', () => ({ accessGranted: jest.fn(() => true) }))
 jest.mock('../../SettingsView/ProjectsSettings/ProjectHelper', () => ({

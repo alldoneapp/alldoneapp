@@ -20,11 +20,12 @@ import {
     goalStaysTodayThroughProjectPostpone,
 } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
 import {
-    useTaskHierarchy,
+    useTaskHierarchyFrame,
     useProjectSectionBorder,
     taskHierarchyStyles,
     TaskHierarchyGoalOutline,
 } from '../TaskHierarchy'
+import { useFlatList } from '../flatList'
 
 export default function ParentGoalSection({
     projectId,
@@ -48,7 +49,8 @@ export default function ParentGoalSection({
     exitRunId = 0,
     postponeMotionEnabled = false,
 }) {
-    const taskHierarchy = useTaskHierarchy()
+    const taskHierarchy = useTaskHierarchyFrame()
+    const flat = useFlatList()
     const projectBorderColor = useProjectSectionBorder()
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
@@ -187,7 +189,7 @@ export default function ParentGoalSection({
                 >
                     {loggedUserCanUpdateObject && inMainSection && !isTemplateProject ? (
                         isActiveOrganizeMode ? (
-                            <SortModeActiveInfo containerStyle={{ paddingLeft: 8 }} />
+                            <SortModeActiveInfo containerStyle={{ paddingLeft: flat ? 16 : 8 }} />
                         ) : (
                             <NewTaskSection
                                 projectId={projectId}
@@ -216,7 +218,7 @@ export default function ParentGoalSection({
                     />
                     {loggedUserCanUpdateObject && inMainSection && isTemplateProject ? (
                         isActiveOrganizeMode ? (
-                            <SortModeActiveInfo containerStyle={{ paddingLeft: 8 }} />
+                            <SortModeActiveInfo containerStyle={{ paddingLeft: flat ? 16 : 8 }} />
                         ) : (
                             <NewTaskSection
                                 projectId={projectId}

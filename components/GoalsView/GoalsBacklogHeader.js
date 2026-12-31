@@ -1,4 +1,6 @@
 import React from 'react'
+import FlatMilestoneLine from './FlatMilestoneLine'
+import { useFlatList } from '../TaskListView/flatList'
 import { useProjectSectionAccent, useProjectSectionBorder, taskHierarchyStyles } from '../TaskListView/TaskHierarchy'
 import { StyleSheet, Text, View } from 'react-native'
 import styles, { colors } from '../styles/global'
@@ -11,6 +13,7 @@ import { BACKLOG_DATE_NUMERIC } from '../TaskListView/Utils/TasksHelper'
 import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
 
 export default function GoalsBacklogHeader({ projectId, previousMilestoneDate, milestoneId, goals }) {
+    const flat = useFlatList()
     const accentColor = useProjectSectionAccent()
     const borderColor = useProjectSectionBorder()
     const loggedUser = useSelector(state => state.loggedUser)
@@ -25,6 +28,18 @@ export default function GoalsBacklogHeader({ projectId, previousMilestoneDate, m
     const loggedUserCanUpdateObject =
         loggedUserIsBoardOwner || !ProjectHelper.checkIfLoggedUserIsNormalUserInGuide(projectId)
 
+    const moreButton = !loggedUser.isAnonymous && loggedUserCanUpdateObject && (
+        <MilestoneMoreButton projectId={projectId} milestone={backlogLikeMilestone} goals={goals} />
+    )
+
+    if (flat) {
+        return (
+            <FlatMilestoneLine projectId={projectId} milestone={null} previousMilestoneDate={previousMilestoneDate}>
+                {moreButton}
+            </FlatMilestoneLine>
+        )
+    }
+
     return (
         <View style={[localStyles.container, accentColor && { backgroundColor: accentColor }]}>
             <Text style={localStyles.title}>{translate('Someday')}</Text>
@@ -36,11 +51,7 @@ export default function GoalsBacklogHeader({ projectId, previousMilestoneDate, m
                 inBacklog={true}
             />
 
-            {!loggedUser.isAnonymous && loggedUserCanUpdateObject && (
-                <View style={localStyles.moreButtonContainer}>
-                    <MilestoneMoreButton projectId={projectId} milestone={backlogLikeMilestone} goals={goals} />
-                </View>
-            )}
+            {moreButton && <View style={localStyles.moreButtonContainer}>{moreButton}</View>}
             <View
                 pointerEvents="none"
                 style={[taskHierarchyStyles.goalRowOutline, { borderWidth: 1 }, borderColor && { borderColor }]}

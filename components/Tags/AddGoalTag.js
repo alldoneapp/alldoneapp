@@ -11,7 +11,7 @@ import RichCreateGoalModal from '../UIComponents/FloatModals/RichCreateGoalModal
 import { MENTION_MODAL_ID } from '../ModalsManager/modalsManager'
 import { translate } from '../../i18n/TranslationService'
 
-export default function AddGoalTag({ projectId, style }) {
+export default function AddGoalTag({ projectId, style, plain = false }) {
     const dispatch = useDispatch()
     const isQuillTagEditorOpen = useSelector(state => state.isQuillTagEditorOpen)
     const openModals = useSelector(state => state.openModals)
@@ -45,14 +45,17 @@ export default function AddGoalTag({ projectId, style }) {
                     localStyles.tag,
                     taskHierarchyStyles.headerAddButton,
                     smallScreenNavigation && taskHierarchyStyles.headerAddButtonMobile,
+                    plain && taskHierarchyStyles.plainHeaderButton,
                     style,
                 ]}
                 onPress={openModal}
+                accessibilityRole="button"
+                accessibilityLabel={translate('Add goal')}
             >
                 <View style={localStyles.icon}>
-                    <Icon name={'plus'} size={16} color={'#FFFFFF'} />
+                    <Icon name={'plus'} size={plain ? 20 : 16} color={plain ? colors.Text02 : '#FFFFFF'} />
                 </View>
-                {!smallScreenNavigation && (
+                {!smallScreenNavigation && !plain && (
                     <Text
                         style={[
                             styles.subtitle2,

@@ -2,6 +2,7 @@ import React from 'react'
 import { useSelector } from 'react-redux'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import TasksHelper from '../Utils/TasksHelper'
@@ -24,6 +25,7 @@ export default function SuggestedSection({
     nestedTaskListIndex,
     instanceKey,
 }) {
+    const flat = useFlatList()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
     const doneMilestones = useSelector(state => state.doneMilestonesByProjectInTasks[projectId])
@@ -72,7 +74,7 @@ export default function SuggestedSection({
         sortedSuggestedTasks.length > 0 && sortedSuggestedTasks[0][0] !== NOT_PARENT_GOAL_INDEX
     return (
         <View style={localStyles.container}>
-            <View style={localStyles.subContainer}>
+            <View style={[localStyles.subContainer, flat && flatListStyles.sectionHeading]}>
                 <View style={localStyles.centeredRow}>
                     <Image source={{ uri: photoURL }} style={localStyles.logo} />
                     <View style={{ marginLeft: 8 }}>
@@ -124,7 +126,7 @@ export default function SuggestedSection({
                         isActiveOrganizeMode={isActiveOrganizeMode}
                         taskList={taskList}
                         taskListIndex={SUGGESTED_TASK_INDEX}
-                        containerStyle={{ marginBottom: isLastIndex ? 0 : 32 }}
+                        containerStyle={{ marginBottom: isLastIndex || flat ? 0 : 32 }}
                         nestedTaskListIndex={nestedTaskListIndex}
                         isSuggested={true}
                         goalIndex={goalIndex}

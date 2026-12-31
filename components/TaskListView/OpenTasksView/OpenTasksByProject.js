@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
 import { useSelector, shallowEqual, useDispatch } from 'react-redux'
 import v4 from 'uuid/v4'
 
@@ -21,14 +20,13 @@ import { setTasksArrowButtonIsExpanded } from '../../../redux/actions'
 import AssistantLine from '../../MyDayView/AssistantLine/AssistantLine'
 import { useProjectAssistantLine } from '../../MyDayView/AssistantLine/useAssistantLineSwitch'
 import OKRSection from '../OKRs/OKRSection'
-import UpcomingMilestoneRow from '../Header/UpcomingMilestoneRow'
 import TaskFiltersLine from '../PriorityFilters/TaskFiltersLine'
 import { watchProjectOKRs } from '../../../utils/backends/OKRs/okrsFirestore'
 import { getOkrAllProjectsTodayKey, getOkrUserTimezone } from '../OKRs/okrHelper'
 import AssistantScheduleDateSection from './OpenTaskViewForAssistants/AssistantScheduleTimeline'
 import { buildAssistantProfileTimelineDates } from '../../../utils/assistantSchedule'
 import TaskListSkeleton from '../TaskListSkeleton'
-import ProjectSection, { ProjectSectionBody } from '../ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../ProjectSection'
 import useProjectPostponeMotion from './projectPostponeMotion'
 import useTaskCompletionProjectExit from './useTaskCompletionProjectExit'
 import NewTaskSection from './NewTaskSection'
@@ -199,11 +197,12 @@ function OpenTasksByProject({
                     projectId={projectId}
                     projectColor={projectColor}
                     embedded={assistantProfileMode}
+                    flat={!assistantProfileMode}
                     selected={inSelectedProject}
                     style={
-                        projectPostponeStyle
+                        assistantProfileMode
                             ? [{ marginBottom: inSelectedProject ? 32 : 28 }, projectPostponeStyle]
-                            : { marginBottom: inSelectedProject ? 32 : 28 }
+                            : [{ marginBottom: inSelectedProject ? 16 : 0 }, projectPostponeStyle]
                     }
                     completedDisintegrationRunId={exitRunId}
                     completedDisintegrationLineWillLeave={baseHideProjectData}
@@ -221,25 +220,29 @@ function OpenTasksByProject({
                     )}
                     <ProjectSectionBody style={assistantProfileMode && { paddingHorizontal: 0, paddingBottom: 0 }}>
                         {showAssistantLine && (
-                            <View style={{ marginTop: 0 }}>
+                            <ProjectSectionInset>
                                 <AssistantLine {...assistantLineProps} />
-                            </View>
+                            </ProjectSectionInset>
                         )}
-                        {inSelectedProject && !isAssistant && <TaskFiltersLine projectId={projectId} />}
-                        {!assistantProfileMode && (
-                            <OKRSection projectId={projectId} inAllProjects={!inSelectedProject} />
+                        {inSelectedProject && !isAssistant && (
+                            <ProjectSectionInset>
+                                <TaskFiltersLine projectId={projectId} />
+                            </ProjectSectionInset>
                         )}
                         {!assistantProfileMode && (
-                            <UpcomingMilestoneRow
-                                projectId={projectId}
-                                hidden={baseHideProjectData}
-                                allowProjectPostpone={allowProjectPostpone}
-                            />
+                            <ProjectSectionInset>
+                                <OKRSection projectId={projectId} inAllProjects={!inSelectedProject} />
+                            </ProjectSectionInset>
                         )}
                         {showInitialSkeleton && <TaskListSkeleton showDateHeader />}
                         {showSingleTaskSkeleton && <TaskListSkeleton rowCount={1} />}
                         {showMissingDatesComposer && (
-                            <NewTaskSection projectId={projectId} instanceKey={instanceKey} dateIndex={0} />
+                            <NewTaskSection
+                                projectId={projectId}
+                                instanceKey={instanceKey}
+                                dateIndex={0}
+                                showLineInFlatList
+                            />
                         )}
                         {assistantProfileTimelineDates.map((timelineDate, timelineIndex) => {
                             return timelineDate.dateIndex !== null ? (

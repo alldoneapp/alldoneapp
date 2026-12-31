@@ -11,6 +11,7 @@ import SharedHelper from '../../utils/SharedHelper'
 import WrapperTaskParentGoalModal from '../UIComponents/FloatModals/TaskParentGoalModal/WrapperTaskParentGoalModal'
 import { translate } from '../../i18n/TranslationService'
 import { useTaskHierarchy } from './TaskHierarchy'
+import { useFlatList } from './flatList'
 
 function AddTask({
     isSubtask,
@@ -25,6 +26,7 @@ function AddTask({
     setRepeatModeOnOpen = true,
 }) {
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const dispatch = useDispatch()
     const showShortcuts = useSelector(state => state.showShortcuts)
     const loggedUser = useSelector(state => state.loggedUser)
@@ -47,8 +49,15 @@ function AddTask({
                         localStyles.taskRow,
                         isSubtask ? subTaskStyles.taskRow : undefined,
                         isSubtask && newItem ? { paddingLeft: 2 } : undefined,
+                        flat && localStyles.flatTaskRow,
                         {
-                            backgroundColor: isSubtask ? colors.Grey200 : taskHierarchy ? 'transparent' : '#ffffff',
+                            backgroundColor: flat
+                                ? 'transparent'
+                                : isSubtask
+                                  ? colors.Grey200
+                                  : taskHierarchy
+                                    ? 'transparent'
+                                    : '#ffffff',
                         },
                     ]}
                 >
@@ -131,6 +140,12 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 8,
         marginHorizontal: 8,
         borderRadius: 4,
+    },
+    // The container starts 16px left of the list's edge, where the flat rows' own inset begins.
+    flatTaskRow: {
+        marginHorizontal: 16,
+        paddingLeft: 16,
+        paddingRight: 16,
     },
     checkBoxLabel: {
         flexDirection: 'row',

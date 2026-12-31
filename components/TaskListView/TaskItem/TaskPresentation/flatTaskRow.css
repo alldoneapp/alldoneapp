@@ -1,0 +1,63 @@
+/* AT-3448: a task row in the flat list (TaskPresentation, TaskTagsContainer). The chips behind a
+   title are the same components as everywhere else, with their popups and presses. Here they read
+   as one grey line, "25× postponed · 5 comments · AT-12", so their pill shapes are taken off.
+   Chips that report a state by colour (merge status, routing, review) are marked data-keep-pill. */
+[data-flat-title='true'] [data-anna-highlight-group='true'] > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+/* A link or mention among the words is a 24px pill on a 20px line: let it reach 2px over both edges
+   instead of pushing its line down from the checkbox. (Words are spans.) */
+[data-flat-title='true'] [data-anna-highlight-group='true'] > div > * {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+[data-flat-title='true'] [data-anna-highlight-group='true'] > div:not([data-title-leading-chip], [id]) {
+    margin-top: -2px !important;
+    margin-bottom: -2px !important;
+}
+
+[data-flat-info='true']:empty {
+    display: none;
+}
+
+[data-flat-info='true'] > * {
+    flex-direction: row !important;
+    align-items: center !important;
+}
+
+[data-flat-info='true'] > *:not(:empty) ~ *:not(:empty)::before {
+    content: '\00B7';
+    /* The chip's own 3px column gap follows it. */
+    margin: 0 3px 0 6px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--flat-info-color);
+}
+
+[data-flat-info='true'] div:not([data-keep-pill], [data-keep-pill] *, [data-unread-dot], [dir]) {
+    background-color: transparent !important;
+    border-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    column-gap: 3px;
+}
+
+[data-flat-info='true'] [dir]:not([data-keep-pill] *) {
+    margin: 0 !important;
+    color: var(--flat-info-color) !important;
+}
+
+/* The words of a chip, not its icon (which is a one-character text in the icon font). */
+[data-flat-info='true'] [dir]:not([data-keep-pill] *):not([style*='alldone']) {
+    font-size: 13px !important;
+    line-height: 18px !important;
+    font-weight: 400 !important;
+    font-family: Roboto-Regular, sans-serif !important;
+}

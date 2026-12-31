@@ -1,5 +1,6 @@
 import React from 'react'
 import { useProjectSectionAccent } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
 import { StyleSheet, Text, View } from 'react-native'
 import moment from 'moment'
 
@@ -21,6 +22,7 @@ export default function DateHeader({
     projectId,
 }) {
     const accentColor = useProjectSectionAccent()
+    const flat = useFlatList()
     const weekdays = [
         translate('Monday'),
         translate('Tuesday'),
@@ -50,6 +52,7 @@ export default function DateHeader({
                 localStyles.container,
                 isToday || firstDateSection ? localStyles.containerToday : undefined,
                 isOverdue && localStyles.overdueContainer,
+                flat && flatListStyles.heading,
             ]}
         >
             <View
@@ -57,10 +60,17 @@ export default function DateHeader({
                     localStyles.innerContainer,
                     isOverdue && localStyles.overdueIContainer,
                     accentColor && { backgroundColor: accentColor },
+                    flat && { backgroundColor: 'transparent' },
                 ]}
             >
                 <View style={{ flex: 1, justifyContent: 'flex-start', flexDirection: 'row' }}>
-                    <Text style={[styles.overline, isOverdue ? localStyles.overdueText : localStyles.dateText]}>
+                    <Text
+                        style={[
+                            styles.overline,
+                            isOverdue ? localStyles.overdueText : localStyles.dateText,
+                            flat && { paddingLeft: 0 },
+                        ]}
+                    >
                         {text}
                     </Text>
                 </View>

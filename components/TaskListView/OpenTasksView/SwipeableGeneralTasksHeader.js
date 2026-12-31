@@ -10,10 +10,12 @@ import store from '../../../redux/store'
 import NavigationService from '../../../utils/NavigationService'
 import { DV_TAB_PROJECT_PROPERTIES } from '../../../utils/TabNavigationConstants'
 import { useTaskHierarchy } from '../TaskHierarchy'
+import { useFlatList } from '../flatList'
 
 export default function SwipeableGeneralTasksHeader({ projectId, taskList, dateIndex, instanceKey }) {
     const itemSwipe = useRef(null)
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const dispatch = useDispatch()
     const loggedUserProjects = useSelector(state => state.loggedUserProjects)
 
@@ -63,7 +65,13 @@ export default function SwipeableGeneralTasksHeader({ projectId, taskList, dateI
     }
 
     return (
-        <View style={[localStyles.container, taskHierarchy && localStyles.hierarchyContainer]}>
+        <View
+            style={[
+                localStyles.container,
+                taskHierarchy && localStyles.hierarchyContainer,
+                flat && { marginVertical: 0 },
+            ]}
+        >
             <GoalsSwipeBackground needToShowReminderButton={true} showPropertiesButton={true} />
             <Swipeable
                 useNativeAnimations={false}

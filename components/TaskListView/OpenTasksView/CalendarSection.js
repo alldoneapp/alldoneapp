@@ -2,6 +2,7 @@ import React, { useRef } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import GoogleCalendar from '../../../assets/svg/GoogleCalendar'
@@ -17,7 +18,7 @@ import ReloadCalendar from '../../UIComponents/ReloadCalendar'
 import { checkIfCalendarConnected } from '../../../utils/backends/firestore'
 import SwipeableGeneralTasksHeader from './SwipeableGeneralTasksHeader'
 import { buildChronologicalCalendarRuns } from './calendarSectionGrouping'
-import { getTaskGroupSpacingStyle } from './taskGroupSpacing'
+import { useTaskGroupSpacing } from './taskGroupSpacing'
 import CalendarSectionMoreButton from '../../UIComponents/FloatModals/PrepareMeetings/CalendarSectionMoreButton'
 import ShowMoreButton from '../../UIControls/ShowMoreButton'
 import { useIsUserEditing } from '../../../utils/editingGuard'
@@ -66,7 +67,9 @@ export default function CalendarSection({
     isActiveOrganizeMode,
     instanceKey,
 }) {
+    const flat = useFlatList()
     const apisConnected = useSelector(state => state.loggedUser.apisConnected)
+    const getTaskGroupSpacing = useTaskGroupSpacing()
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
     const doneMilestones = useSelector(state => state.doneMilestonesByProjectInTasks[projectId])
     const goalsById = useSelector(state => state.goalsByProjectInTasks[projectId])
@@ -137,7 +140,7 @@ export default function CalendarSection({
 
     return (
         <View style={localStyles.container}>
-            <View style={localStyles.subContainer}>
+            <View style={[localStyles.subContainer, flat && flatListStyles.sectionHeading]}>
                 <View style={localStyles.centeredRow}>
                     <TouchableOpacity onPress={openLink} style={{ flexDirection: 'row' }}>
                         <GoogleCalendar />
@@ -155,7 +158,7 @@ export default function CalendarSection({
 
             {visibleCalendarRuns.map(({ goalId, taskList, goalIndex, occurrence, key, amountToRender }, index) => {
                 // Same gap below every group as the main list (MainSection), general and goal alike.
-                const spacingStyle = getTaskGroupSpacingStyle(visibleCalendarRuns.length - 1 === index)
+                const spacingStyle = getTaskGroupSpacing(visibleCalendarRuns.length - 1 === index)
 
                 return goalId === NOT_PARENT_GOAL_INDEX ? (
                     <TaskHierarchyGroup key={key} style={spacingStyle}>

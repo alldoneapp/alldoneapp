@@ -3,6 +3,8 @@ import { Animated, StyleSheet, View } from 'react-native'
 
 import { colors } from '../../../styles/global'
 import VerticalEllipsis from '../../VerticalEllipsis'
+import { FLAT_LEADING_GAP, FLAT_LEADING_WIDTH, useFlatList } from '../../flatList'
+import './flatTaskRow.css'
 import TaskItemTags from '../../TaskItemTags'
 
 export default function TaskTagsContainer({
@@ -27,7 +29,41 @@ export default function TaskTagsContainer({
     trailingRoutingTag,
     inCommentPopup,
     onTrailingTagsLayout,
+    // AT-3448: under the title (narrow) or beside it; read only in the flat list.
+    flatInfoBelow = false,
 }) {
+    const flat = useFlatList()
+    if (flat) {
+        return (
+            <View
+                ref={taskTagsSection}
+                nativeID={`social_tags_${projectId}_${task.id}`}
+                testID="flat-task-info"
+                dataSet={{ flatInfo: 'true' }}
+                style={[localStyles.flatInfo, flatInfoBelow ? localStyles.flatInfoBelow : localStyles.flatInfoBeside]}
+            >
+                {trailingRoutingTag && <View dataSet={{ keepPill: 'true' }}>{trailingRoutingTag}</View>}
+                <TaskItemTags
+                    task={task}
+                    isSubtask={task.isSubtask}
+                    projectId={projectId}
+                    isObservedTask={isObservedTask}
+                    isToReviewTask={isToReviewTask}
+                    isSuggested={isSuggested}
+                    toggleSubTaskList={toggleSubTaskList}
+                    subtaskList={subtaskList}
+                    isActiveOrganizeMode={isActiveOrganizeMode}
+                    accessGranted={accessGranted}
+                    anonymousGranted={anonymousGranted}
+                    forceTagsMobile={false}
+                    setTagsExpandedHeight={setTagsExpandedHeight}
+                    isLocked={isLocked}
+                    isPending={isPending}
+                />
+            </View>
+        )
+    }
+
     return (
         <Animated.View style={[localStyles.taskTags, { backgroundColor: highlightColor }]}>
             <View
@@ -74,6 +110,23 @@ export default function TaskTagsContainer({
 }
 
 const localStyles = StyleSheet.create({
+    flatInfo: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        '--flat-info-color': colors.Text03,
+    },
+    flatInfoBelow: {
+        marginTop: 2,
+        paddingLeft: FLAT_LEADING_WIDTH + FLAT_LEADING_GAP,
+    },
+    flatInfoBeside: {
+        flexShrink: 0,
+        maxWidth: '45%',
+        marginTop: 1,
+        marginLeft: 20,
+        justifyContent: 'flex-end',
+    },
     taskTags: {
         alignItems: 'center',
         flexDirection: 'row',

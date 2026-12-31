@@ -16,6 +16,7 @@ jest.mock('../TaskListView/ProjectSection', () => ({
     __esModule: true,
     default: 'ProjectSection',
     ProjectSectionBody: 'ProjectSectionBody',
+    ProjectSectionInset: 'ProjectSectionInset',
 }))
 jest.mock('../HashtagFilters/HashtagFiltersView', () => 'HashtagFiltersView')
 jest.mock('../ModalsManager/modalsManager', () => ({ exitsOpenModals: () => false }))
@@ -82,8 +83,10 @@ it.each([0, 1])('keeps the assistant above the content of an empty selected goal
     mockState.selectedProjectIndex = 0
     const tree = render(<MilestonesListByProject projectId="project" goalsActiveTab={goalsActiveTab} canShowProject />)
     const body = tree.root.findByType('ProjectSectionBody')
-    expect(body.children[0].type).toBe('ProjectAssistantLine')
-    expect(body.children[0].props.project).toBe(project)
+    // First in the body, inset like the flat list's rows (AT-3448).
+    expect(body.children[0].type).toBe('ProjectSectionInset')
+    expect(body.children[0].children[0].type).toBe('ProjectAssistantLine')
+    expect(body.children[0].children[0].props.project).toBe(project)
     act(() => tree.unmount())
 })
 

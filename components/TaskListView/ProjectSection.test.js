@@ -1,6 +1,8 @@
 import React from 'react'
 import renderer, { act } from 'react-test-renderer'
 
+jest.mock('react-redux', () => ({ useSelector: selector => selector({ smallScreenNavigation: false }) }))
+
 import ProjectSection, { getProjectPalette } from './ProjectSection'
 import {
     useProjectSectionAccent,

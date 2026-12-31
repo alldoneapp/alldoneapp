@@ -34,7 +34,7 @@ import NewTaskSection from './NewTaskSection'
 import EmptyGoal from './EmptyGoal'
 import GeneralTasksHeader from './GeneralTasksHeader'
 import SwipeableGeneralTasksHeader from './SwipeableGeneralTasksHeader'
-import { getTaskGroupSpacingStyle } from './taskGroupSpacing'
+import { useTaskGroupSpacing } from './taskGroupSpacing'
 import SortModeActiveInfo from '../../GoalsView/SortModeActiveInfo'
 import { getGoalData, watchGoal } from '../../../utils/backends/Goals/goalsFirestore'
 import { unwatch } from '../../../utils/backends/firestore'
@@ -75,6 +75,7 @@ export default function MainSection({
     const unresolvedGoalSortRef = useRef(false)
     const emptyGeneralComposerRef = useRef(false)
     const dateFormated = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][DATE_TASK_INDEX])
+    const getTaskGroupSpacing = useTaskGroupSpacing()
     const liveMainTasks = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][MAIN_TASK_INDEX])
     const heldMainTasks = holdTaskGrouping(liveMainTasks, isUserEditing, taskGroupingRef)
     const emptyGoalsAmount = useSelector(
@@ -523,7 +524,7 @@ export default function MainSection({
                             isActiveOrganizeMode={isActiveOrganizeMode}
                             dateIndex={dateIndex}
                             instanceKey={instanceKey}
-                            containerStyle={getTaskGroupSpacingStyle(lastItem || globalAmountToRender === 0)}
+                            containerStyle={getTaskGroupSpacing(lastItem || globalAmountToRender === 0)}
                             exitRunId={emptyGoalExitRunId}
                             postponeMotionEnabled={goalSectionExitEnabled}
                         />
@@ -561,7 +562,7 @@ export default function MainSection({
                     return (
                         <TaskHierarchyGroup
                             key={goalId}
-                            style={getTaskGroupSpacingStyle(lastItem || globalAmountToRender === 0)}
+                            style={getTaskGroupSpacing(lastItem || globalAmountToRender === 0)}
                         >
                             {/* Render header only if other goals exist */}
                             {hasGoals && (
@@ -662,7 +663,7 @@ export default function MainSection({
                             isActiveOrganizeMode={isActiveOrganizeMode}
                             taskList={taskList}
                             taskListIndex={MAIN_TASK_INDEX}
-                            containerStyle={getTaskGroupSpacingStyle(lastItem || globalAmountToRender === 0)}
+                            containerStyle={getTaskGroupSpacing(lastItem || globalAmountToRender === 0)}
                             inMainSection={accessGranted}
                             goalIndex={goalIndex}
                             amountToRender={amountToRenderForGoal}
@@ -702,6 +703,7 @@ export default function MainSection({
                             // Only the departing goal may own the document-level "+" shortcut until
                             // it is gone; pointerEvents on the entry wrapper covers direct taps.
                             suspendShortcut={!!generalTaskEntryRunId}
+                            showLineInFlatList
                         />
                     </GeneralTaskSectionEntry>
                 )}

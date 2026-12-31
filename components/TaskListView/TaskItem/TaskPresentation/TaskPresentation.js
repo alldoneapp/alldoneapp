@@ -38,6 +38,7 @@ import { getOverflowBadgeLineHeight } from './TitleContainer/titleBadgeLayout'
 import { shouldShowAiStepControl } from './taskAiStepControl'
 import { shouldShowWorkflowIndicator } from './taskWorkflowIndicator'
 import CommentPopupWorkflowControls from '../../../UIComponents/FloatModals/RichCommentModal/CommentPopupWorkflowControls'
+import { FLAT_FOCUS_BACKGROUND, FlatListContext, flatListStyles, useFlatList } from '../../flatList'
 import { taskPresentationLayout } from './TaskPresentationLayout'
 import TaskFileDropZone from './TaskFileDropZone'
 import { canDropFilesOnTaskRow } from './taskFileDropHelper'
@@ -72,6 +73,11 @@ function TaskPresentation(
     ref
 ) {
     const taskHierarchy = useTaskHierarchy()
+    // AT-3448: a plain row on the page. Not in the comment popup, which opens from inside the list
+    // (and so inside its context) but keeps its own header.
+    const inFlatList = useFlatList()
+    const mobile = useSelector(state => state.smallScreenNavigation)
+    const middleScreen = useSelector(state => state.isMiddleScreen)
     const hierarchyBackgroundColor = useTaskHierarchyBackground()
     const dispatch = useDispatch()
     const showAllProjectsByTime = useSelector(state => state.loggedUser.showAllProjectsByTime)
@@ -125,6 +131,9 @@ function TaskPresentation(
     )
 
     const inMyDayAndNotSubtask = inMyDay && !task.isSubtask
+    const flat = inFlatList && !inCommentPopup && !inMyDayAndNotSubtask
+    const flatInfoBelow = flat && (mobile || middleScreen)
+    const inFocus = !isActiveOrganizeMode && inFocusTaskId === task.id
 
     const trailingTagsCrowdTitle = doTrailingTagsCrowdTaskTitle({
         taskTagsWidth,
@@ -291,11 +300,15 @@ function TaskPresentation(
 
     const restingBackgroundColor = inCommentPopup
         ? colors.Secondary200
-        : task.isSubtask
-          ? colors.Grey200
-          : taskHierarchy
-            ? hierarchyBackgroundColor
-            : colors.Surface
+        : flat
+          ? inFocus
+              ? FLAT_FOCUS_BACKGROUND
+              : hierarchyBackgroundColor
+          : task.isSubtask
+            ? colors.Grey200
+            : taskHierarchy
+              ? hierarchyBackgroundColor
+              : colors.Surface
 
     const backColor = panColor.interpolate({
         inputRange: [-100, 0, 100],
@@ -408,74 +421,79 @@ function TaskPresentation(
     ) : null
 
     return (
-        <TaskFileDropZone disabled={!fileDropAllowed} projectId={projectId} task={task}>
-            {/* AT-2404 — the node that collapses on completion. It has to be the OUTERMOST row
+        <FlatListContext.Provider value={flat}>
+            <TaskFileDropZone disabled={!fileDropAllowed} projectId={projectId} task={task}>
+                {/* AT-2404 — the node that collapses on completion. It has to be the OUTERMOST row
                 element so the height that animates to 0 is the whole row (swipe areas, shortcuts
                 and all); collapsing anything inner would leave its wrapper holding the space open
                 and the list would not close the gap. `completionRowStyle` is undefined except
                 during those ~260ms, so an ordinary row is never pinned to a measured height. */}
-            {/* AT-3156 — a task that is still arriving from another project is shown at once, but
+                {/* AT-3156 — a task that is still arriving from another project is shown at once, but
                 its document may not exist here yet, so the row takes no taps or swipes until the
                 server has finished the move (the move spinner says so). */}
-            <Animated.View
-                pointerEvents={isIncomingTaskProjectMovePending(task, projectId) ? 'none' : undefined}
-                style={[isLocked && !inParentGoal && localStyles.blurry, completionRowStyle]}
-                onLayout={onCompletionRowLayout}
-                testID="task-completion-row"
-                dataSet={{ annaObjectType: 'task', annaObjectId: task.id, annaProjectId: projectId }}
-            >
-                <SwipeAreasContainer
-                    leftText={'Properties'}
-                    rightText={'Reminder'}
-                    isActiveOrganizeMode={isActiveOrganizeMode}
-                />
-                <Swipeable
-                    useNativeAnimations={false}
-                    ref={itemSwipe}
-                    rightThreshold={80}
-                    leftThreshold={80}
-                    enabled={
-                        !inCommentPopup &&
-                        !activeEditMode &&
-                        !isActiveOrganizeMode &&
-                        !isLocked &&
-                        anonymousGranted &&
-                        // A row that is collapsing must not also be swipeable — the gesture would
-                        // fight the height animation and could open a reminder popup for a task
-                        // that is already on its way out.
-                        !isCompleting
-                    }
-                    renderLeftActions={renderLeftSwipe}
-                    renderRightActions={accessGranted && renderRightSwipe}
-                    onSwipeableLeftWillOpen={onLeftSwipe}
-                    onSwipeableRightWillOpen={loggedUserCanUpdateObject && accessGranted && onRightSwipe}
-                    overshootLeft={false}
-                    overshootRight={false}
-                    friction={2}
-                    containerStyle={{ overflow: 'visible' }}
-                    failOffsetY={[-5, 5]}
-                    {...swipeCloseGuard}
+                <Animated.View
+                    pointerEvents={isIncomingTaskProjectMovePending(task, projectId) ? 'none' : undefined}
+                    style={[isLocked && !inParentGoal && localStyles.blurry, completionRowStyle]}
+                    onLayout={onCompletionRowLayout}
+                    testID="task-completion-row"
+                    dataSet={{ annaObjectType: 'task', annaObjectId: task.id, annaProjectId: projectId }}
                 >
-                    <View style={taskPresentationLayout.container}>
-                        <View style={{ borderRadius: 4 }}>
-                            <Animated.View
-                                style={[
-                                    !isActiveOrganizeMode &&
-                                        inFocusTaskId === task.id && { borderColor: colors.Primary100, borderWidth: 2 },
-                                    taskPresentationLayout.taskRow,
-                                    task.isSubtask ? subTaskStyles.taskRow : undefined,
-                                    task.isSubtask ? { paddingLeft: 2 } : undefined,
-                                    isActiveOrganizeMode &&
-                                        (task.isSubtask
-                                            ? subTaskStyles.dragModeContainer
-                                            : localStyles.dragModeContainer),
-                                    { backgroundColor: highlightColor },
-                                ]}
-                                onLayout={onLayoutChange}
-                                nativeID={`task_body_${projectId}_${task.id}_${isObservedTask}`}
-                            >
-                                <ProjectMoveIndicator object={task} />
-                                {/* AT-2381 — decoration only, and deliberately a sibling rather than
+                    <SwipeAreasContainer
+                        leftText={'Properties'}
+                        rightText={'Reminder'}
+                        isActiveOrganizeMode={isActiveOrganizeMode}
+                    />
+                    <Swipeable
+                        useNativeAnimations={false}
+                        ref={itemSwipe}
+                        rightThreshold={80}
+                        leftThreshold={80}
+                        enabled={
+                            !inCommentPopup &&
+                            !activeEditMode &&
+                            !isActiveOrganizeMode &&
+                            !isLocked &&
+                            anonymousGranted &&
+                            // A row that is collapsing must not also be swipeable — the gesture would
+                            // fight the height animation and could open a reminder popup for a task
+                            // that is already on its way out.
+                            !isCompleting
+                        }
+                        renderLeftActions={renderLeftSwipe}
+                        renderRightActions={accessGranted && renderRightSwipe}
+                        onSwipeableLeftWillOpen={onLeftSwipe}
+                        onSwipeableRightWillOpen={loggedUserCanUpdateObject && accessGranted && onRightSwipe}
+                        overshootLeft={false}
+                        overshootRight={false}
+                        friction={2}
+                        containerStyle={{ overflow: 'visible' }}
+                        failOffsetY={[-5, 5]}
+                        {...swipeCloseGuard}
+                    >
+                        <View style={!flat && taskPresentationLayout.container}>
+                            <View style={!flat && { borderRadius: 4 }}>
+                                <Animated.View
+                                    style={[
+                                        inFocus && !flat && { borderColor: colors.Primary100, borderWidth: 2 },
+                                        taskPresentationLayout.taskRow,
+                                        task.isSubtask ? subTaskStyles.taskRow : undefined,
+                                        task.isSubtask ? { paddingLeft: 2 } : undefined,
+                                        flat && flatListStyles.taskRow,
+                                        flatInfoBelow && localStyles.infoBelow,
+                                        isActiveOrganizeMode &&
+                                            (task.isSubtask
+                                                ? subTaskStyles.dragModeContainer
+                                                : localStyles.dragModeContainer),
+                                        { backgroundColor: highlightColor },
+                                    ]}
+                                    onLayout={onLayoutChange}
+                                    nativeID={`task_body_${projectId}_${task.id}_${isObservedTask}`}
+                                >
+                                    {flat && inFocus && (
+                                        <View style={flatListStyles.focusBar} testID="flat-focus-bar" />
+                                    )}
+                                    <ProjectMoveIndicator object={task} />
+                                    {/* AT-2381 — decoration only, and deliberately a sibling rather than
                                     a wrapper: it fills the row absolutely with `pointerEvents="none"`,
                                     so it can never change the row's height or swallow a tap. The task
                                     stays completable, draggable and editable while it plays.
@@ -483,10 +501,10 @@ function TaskPresentation(
                                     `hasRoutingActivity`: the in-progress sweep is gone, so a row that
                                     is merely being classified has no motion layer to mount, and does
                                     not pay for the `matchMedia` listener `useReducedMotion` opens. */}
-                                {routingConfirmation && (
-                                    <TaskRoutingActivityOverlay confirmation={routingConfirmation} />
-                                )}
-                                {/* AT-2404 — the green wash, and the reason it SWEEPS rather than
+                                    {routingConfirmation && (
+                                        <TaskRoutingActivityOverlay confirmation={routingConfirmation} />
+                                    )}
+                                    {/* AT-2404 — the green wash, and the reason it SWEEPS rather than
                                     fades: it scales on X from the same `Animated.Value` and the
                                     same left origin as the title's progress bar, so its leading
                                     edge is the bar's leading edge. One value, one gesture — the
@@ -495,163 +513,168 @@ function TaskPresentation(
                                     animations that happen to overlap. Rendered only when the task
                                     is genuinely completed, so a workflow step advance (which also
                                     leaves this list) does not get the colour that means "done". */}
-                                {completionWash && (
-                                    <Animated.View
+                                    {completionWash && (
+                                        <Animated.View
+                                            style={[
+                                                localStyles.completionTint,
+                                                {
+                                                    opacity: completionWash.opacity.interpolate({
+                                                        inputRange: [0, 1],
+                                                        outputRange: [0, COMPLETION_TINT_PEAK_OPACITY],
+                                                    }),
+                                                    transform: [{ scaleX: completionWash.progress }],
+                                                },
+                                            ]}
+                                            pointerEvents="none"
+                                            testID="task-completion-tint"
+                                        />
+                                    )}
+                                    <View
+                                        pointerEvents={isActiveOrganizeMode || isLocked ? 'none' : 'auto'}
                                         style={[
-                                            localStyles.completionTint,
-                                            {
-                                                opacity: completionWash.opacity.interpolate({
-                                                    inputRange: [0, 1],
-                                                    outputRange: [0, COMPLETION_TINT_PEAK_OPACITY],
-                                                }),
-                                                transform: [{ scaleX: completionWash.progress }],
-                                            },
+                                            taskPresentationLayout.leadingContent,
+                                            flat && !flatInfoBelow && localStyles.growFromZero,
+                                            !inMyDayAndNotSubtask &&
+                                                !flat && {
+                                                    paddingBottom:
+                                                        tagsExpandedHeight +
+                                                        getOverflowBadgeLineHeight({
+                                                            // The comment popup keeps the badges on the
+                                                            // title's third line (clampPopupTitleBeforeBadges).
+                                                            titleTextOverflows: titleTextOverflows && !inCommentPopup,
+                                                            inMyDayAndNotSubtask,
+                                                            isSubtask: task.isSubtask,
+                                                        }),
+                                                },
                                         ]}
-                                        pointerEvents="none"
-                                        testID="task-completion-tint"
-                                    />
+                                    >
+                                        <CheckBoxWrapper
+                                            ref={checkBoxRef}
+                                            task={task}
+                                            projectId={projectId}
+                                            isObservedTask={isObservedTask}
+                                            isToReviewTask={isToReviewTask}
+                                            isSuggested={isSuggested}
+                                            isActiveOrganizeMode={isActiveOrganizeMode}
+                                            checkOnDrag={checkOnDrag}
+                                            loggedUserCanUpdateObject={loggedUserCanUpdateObject}
+                                            highlightColor={highlightColor}
+                                            accessGranted={accessGranted}
+                                            pending={pending}
+                                            showWorkflowIndicator={showWorkflowIndicator}
+                                            isNextStepAi={showAiStepControl}
+                                            beginCompletionMotion={beginCompletionMotion}
+                                            cancelCompletionMotion={cancelCompletionMotion}
+                                            completionCelebration={completionCelebration}
+                                            completionMotion={completionMotion}
+                                        />
+                                        <TitleContainer
+                                            task={task}
+                                            projectId={projectId}
+                                            isObservedTask={isObservedTask}
+                                            toggleModal={toggleModal}
+                                            backColorHighlight={backColorHighlight}
+                                            backColor={backColor}
+                                            hasStar={hasStar}
+                                            inMyDayAndNotSubtask={inMyDayAndNotSubtask}
+                                            flatMaxLines={flat ? (flatInfoBelow ? 2 : 1) : 0}
+                                            blockOpen={blockOpen}
+                                            tagsExpandedHeight={tagsExpandedHeight}
+                                            showVerticalEllipsisInByTime={inMyDayAndNotSubtask && showVerticalEllipsis}
+                                            leadingVmStatusTag={leadingVmStatusTag}
+                                            leadingPriorityTag={leadingPriorityTag}
+                                            leadingReminderTag={leadingReminderTag}
+                                            useCommentPopupTextColor={inCommentPopup}
+                                            setTaskTitleIsMultiline={setTaskTitleIsMultiline}
+                                            completionProgress={completionProgress}
+                                            trailingTagsWidth={trailingTagsWidth}
+                                            titleTextOverflows={titleTextOverflows}
+                                            setTitleTextOverflows={setTitleTextOverflows}
+                                        />
+                                    </View>
+                                    {inMyDayAndNotSubtask && (
+                                        <TaskTagsContainerByTime
+                                            task={task}
+                                            projectId={projectId}
+                                            isObservedTask={isObservedTask}
+                                            isToReviewTask={isToReviewTask}
+                                            toggleSubTaskList={toggleSubTaskList}
+                                            subtaskList={subtaskList}
+                                            isSuggested={isSuggested}
+                                            isActiveOrganizeMode={isActiveOrganizeMode}
+                                            isPending={isPending}
+                                            isLocked={isLocked}
+                                            highlightColor={highlightColor}
+                                            anonymousGranted={anonymousGranted}
+                                            accessGranted={accessGranted}
+                                            taskTagsSection={taskTagsSection}
+                                            forceTagsMobile={forceTagsMobile}
+                                            setTagsExpandedHeight={setTagsExpandedHeight}
+                                            toggleModal={toggleModal}
+                                            blockOpen={blockOpen}
+                                            onAlertTagPress={onLeftSwipe}
+                                            leadingVmStatusTag={leadingVmStatusTag}
+                                            leadingPriorityTag={leadingPriorityTag}
+                                            trailingRoutingTag={trailingRoutingTag}
+                                            inCommentPopup={inCommentPopup}
+                                        />
+                                    )}
+                                    {!inMyDayAndNotSubtask && (
+                                        <TaskTagsContainer
+                                            task={task}
+                                            projectId={projectId}
+                                            isObservedTask={isObservedTask}
+                                            isToReviewTask={isToReviewTask}
+                                            toggleSubTaskList={toggleSubTaskList}
+                                            subtaskList={subtaskList}
+                                            isSuggested={isSuggested}
+                                            isActiveOrganizeMode={isActiveOrganizeMode}
+                                            isPending={isPending}
+                                            isLocked={isLocked}
+                                            showVerticalEllipsis={showVerticalEllipsis}
+                                            highlightColor={highlightColor}
+                                            anonymousGranted={anonymousGranted}
+                                            accessGranted={accessGranted}
+                                            taskTagsSection={taskTagsSection}
+                                            forceTagsMobile={forceTagsMobile}
+                                            trailingTagsCrowdTitle={trailingTagsCrowdTitle}
+                                            setTagsExpandedHeight={setTagsExpandedHeight}
+                                            trailingRoutingTag={trailingRoutingTag}
+                                            inCommentPopup={inCommentPopup}
+                                            onTrailingTagsLayout={flat ? undefined : setTrailingTagsWidth}
+                                            flatInfoBelow={flatInfoBelow}
+                                        />
+                                    )}
+                                </Animated.View>
+                                {!isActiveOrganizeMode && inMyDayOpenTab && isActiveTask && task.time && (
+                                    <LineOfTime time={task.time} tagsExpandedHeight={tagsExpandedHeight} />
                                 )}
-                                <View
-                                    pointerEvents={isActiveOrganizeMode || isLocked ? 'none' : 'auto'}
-                                    style={[
-                                        taskPresentationLayout.leadingContent,
-                                        !inMyDayAndNotSubtask && {
-                                            paddingBottom:
-                                                tagsExpandedHeight +
-                                                getOverflowBadgeLineHeight({
-                                                    // The comment popup keeps the badges on the
-                                                    // title's third line (clampPopupTitleBeforeBadges).
-                                                    titleTextOverflows: titleTextOverflows && !inCommentPopup,
-                                                    inMyDayAndNotSubtask,
-                                                    isSubtask: task.isSubtask,
-                                                }),
-                                        },
-                                    ]}
-                                >
-                                    <CheckBoxWrapper
-                                        ref={checkBoxRef}
-                                        task={task}
-                                        projectId={projectId}
-                                        isObservedTask={isObservedTask}
-                                        isToReviewTask={isToReviewTask}
-                                        isSuggested={isSuggested}
-                                        isActiveOrganizeMode={isActiveOrganizeMode}
-                                        checkOnDrag={checkOnDrag}
-                                        loggedUserCanUpdateObject={loggedUserCanUpdateObject}
-                                        highlightColor={highlightColor}
-                                        accessGranted={accessGranted}
-                                        pending={pending}
-                                        showWorkflowIndicator={showWorkflowIndicator}
-                                        isNextStepAi={showAiStepControl}
-                                        beginCompletionMotion={beginCompletionMotion}
-                                        cancelCompletionMotion={cancelCompletionMotion}
-                                        completionCelebration={completionCelebration}
-                                        completionMotion={completionMotion}
-                                    />
-                                    <TitleContainer
-                                        task={task}
-                                        projectId={projectId}
-                                        isObservedTask={isObservedTask}
-                                        toggleModal={toggleModal}
-                                        backColorHighlight={backColorHighlight}
-                                        backColor={backColor}
-                                        hasStar={hasStar}
-                                        inMyDayAndNotSubtask={inMyDayAndNotSubtask}
-                                        blockOpen={blockOpen}
-                                        tagsExpandedHeight={tagsExpandedHeight}
-                                        showVerticalEllipsisInByTime={inMyDayAndNotSubtask && showVerticalEllipsis}
-                                        leadingVmStatusTag={leadingVmStatusTag}
-                                        leadingPriorityTag={leadingPriorityTag}
-                                        leadingReminderTag={leadingReminderTag}
-                                        useCommentPopupTextColor={inCommentPopup}
-                                        setTaskTitleIsMultiline={setTaskTitleIsMultiline}
-                                        completionProgress={completionProgress}
-                                        trailingTagsWidth={trailingTagsWidth}
-                                        titleTextOverflows={titleTextOverflows}
-                                        setTitleTextOverflows={setTitleTextOverflows}
-                                    />
-                                </View>
-                                {inMyDayAndNotSubtask && (
-                                    <TaskTagsContainerByTime
-                                        task={task}
-                                        projectId={projectId}
-                                        isObservedTask={isObservedTask}
-                                        isToReviewTask={isToReviewTask}
-                                        toggleSubTaskList={toggleSubTaskList}
-                                        subtaskList={subtaskList}
-                                        isSuggested={isSuggested}
-                                        isActiveOrganizeMode={isActiveOrganizeMode}
-                                        isPending={isPending}
-                                        isLocked={isLocked}
-                                        highlightColor={highlightColor}
-                                        anonymousGranted={anonymousGranted}
-                                        accessGranted={accessGranted}
-                                        taskTagsSection={taskTagsSection}
-                                        forceTagsMobile={forceTagsMobile}
-                                        setTagsExpandedHeight={setTagsExpandedHeight}
-                                        toggleModal={toggleModal}
-                                        blockOpen={blockOpen}
-                                        onAlertTagPress={onLeftSwipe}
-                                        leadingVmStatusTag={leadingVmStatusTag}
-                                        leadingPriorityTag={leadingPriorityTag}
-                                        trailingRoutingTag={trailingRoutingTag}
-                                        inCommentPopup={inCommentPopup}
-                                    />
-                                )}
-                                {!inMyDayAndNotSubtask && (
-                                    <TaskTagsContainer
-                                        task={task}
-                                        projectId={projectId}
-                                        isObservedTask={isObservedTask}
-                                        isToReviewTask={isToReviewTask}
-                                        toggleSubTaskList={toggleSubTaskList}
-                                        subtaskList={subtaskList}
-                                        isSuggested={isSuggested}
-                                        isActiveOrganizeMode={isActiveOrganizeMode}
-                                        isPending={isPending}
-                                        isLocked={isLocked}
-                                        showVerticalEllipsis={showVerticalEllipsis}
-                                        highlightColor={highlightColor}
-                                        anonymousGranted={anonymousGranted}
-                                        accessGranted={accessGranted}
-                                        taskTagsSection={taskTagsSection}
-                                        forceTagsMobile={forceTagsMobile}
-                                        trailingTagsCrowdTitle={trailingTagsCrowdTitle}
-                                        setTagsExpandedHeight={setTagsExpandedHeight}
-                                        trailingRoutingTag={trailingRoutingTag}
-                                        inCommentPopup={inCommentPopup}
-                                        onTrailingTagsLayout={setTrailingTagsWidth}
-                                    />
-                                )}
-                            </Animated.View>
-                            {!isActiveOrganizeMode && inMyDayOpenTab && isActiveTask && task.time && (
-                                <LineOfTime time={task.time} tagsExpandedHeight={tagsExpandedHeight} />
+                            </View>
+                            {isActiveOrganizeMode && <SixDotsContainer />}
+                            {!inCommentPopup && (
+                                <ShortcutsArea
+                                    task={task}
+                                    isActiveOrganizeMode={isActiveOrganizeMode}
+                                    accessGranted={accessGranted}
+                                    projectId={projectId}
+                                    isLocked={isLocked}
+                                />
+                            )}
+                            {inCommentPopup && (
+                                <CommentPopupWorkflowControls
+                                    projectId={projectId}
+                                    task={task}
+                                    workflow={workflow}
+                                    disabled={!loggedUserCanUpdateObject || !accessGranted || isLocked}
+                                    onDirectionalTransitionSuccess={onCommentPopupWorkflowTransitionSuccess}
+                                    completionMotion={completionMotion}
+                                />
                             )}
                         </View>
-                        {isActiveOrganizeMode && <SixDotsContainer />}
-                        {!inCommentPopup && (
-                            <ShortcutsArea
-                                task={task}
-                                isActiveOrganizeMode={isActiveOrganizeMode}
-                                accessGranted={accessGranted}
-                                projectId={projectId}
-                                isLocked={isLocked}
-                            />
-                        )}
-                        {inCommentPopup && (
-                            <CommentPopupWorkflowControls
-                                projectId={projectId}
-                                task={task}
-                                workflow={workflow}
-                                disabled={!loggedUserCanUpdateObject || !accessGranted || isLocked}
-                                onDirectionalTransitionSuccess={onCommentPopupWorkflowTransitionSuccess}
-                                completionMotion={completionMotion}
-                            />
-                        )}
-                    </View>
-                </Swipeable>
-            </Animated.View>
-        </TaskFileDropZone>
+                    </Swipeable>
+                </Animated.View>
+            </TaskFileDropZone>
+        </FlatListContext.Provider>
     )
 }
 
@@ -666,6 +689,17 @@ function TaskPresentation(
 const COMPLETION_TINT_PEAK_OPACITY = 0.55
 
 const localStyles = StyleSheet.create({
+    // AT-3448: the info line under the title instead of beside it.
+    infoBelow: {
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        justifyContent: 'flex-start',
+    },
+    // Not `flexBasis: 0`: web-bundler/index.html resets every flex-basis to auto.
+    growFromZero: {
+        width: 0,
+        minWidth: 0,
+    },
     dragModeContainer: {
         marginRight: 44,
     },

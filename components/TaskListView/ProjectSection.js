@@ -1,11 +1,14 @@
 import React, { useCallback } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
+import { useSelector } from 'react-redux'
 
+import { colors } from '../styles/global'
 import { PROJECT_COLOR_DEFAULT, PROJECT_COLOR_SYSTEM } from '../../Themes/Modern/ProjectColors'
 import ProjectCompletedSweep from './Header/ProjectCompletedSweep'
 import ProjectLineDisintegration from './Header/ProjectLineDisintegration'
 import useProjectCompletedSweepMotion, { useProjectLineExit } from './OpenTasksView/projectCompletedSweepMotion'
 import useProjectDisintegrationMotion from './OpenTasksView/projectDisintegrationMotion'
+import { FlatListContext, flatListStyles, useFlatList } from './flatList'
 import {
     ProjectSectionContext,
     ProjectSectionAccentContext,
@@ -26,6 +29,8 @@ export default function ProjectSection({
     style,
     embedded = false,
     selected = false,
+    // AT-3448: rows directly on the page under the project's strip, instead of a tinted card.
+    flat = false,
     completedSweepRunId = 0,
     completedSweepLineWillLeave = false,
     completedDisintegrationRunId = 0,
@@ -33,7 +38,7 @@ export default function ProjectSection({
     onLayout,
 }) {
     const palette = getProjectPalette(projectColor)
-    const backgroundColor = palette.PROJECT_ITEM_SECTION
+    const backgroundColor = flat ? colors.Surface : palette.PROJECT_ITEM_SECTION
     const accentColor = palette.PROJECT_ITEM_SECTION_HEADER
     // This is the colour the user actually sees on the project line. Keep every coloured part of
     // the completion effect on this resolved palette value rather than the brighter raw marker.
@@ -57,6 +62,7 @@ export default function ProjectSection({
             borderColor={borderColor}
             lineColor={lineColor}
             selected={selected}
+            flat={flat}
             style={style}
             completedSweepRunId={completedSweepRunId}
             completedSweepLineWillLeave={completedSweepLineWillLeave}
@@ -77,6 +83,7 @@ function ProjectSectionSurface({
     borderColor,
     lineColor,
     selected,
+    flat,
     style,
     children,
     completedSweepRunId,
@@ -92,6 +99,7 @@ function ProjectSectionSurface({
      * body surface and rounded corners together. The particles remain a sibling so the mask cannot
      * erase them as they lift away.
      */
+    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const sweepMotion = useProjectCompletedSweepMotion(completedSweepRunId, completedSweepLineWillLeave)
     const directDisintegrationMotion = useProjectDisintegrationMotion(
         completedDisintegrationRunId,
@@ -105,6 +113,9 @@ function ProjectSectionSurface({
         taskHierarchyStyles.project,
         { backgroundColor, marginBottom: 24 },
         selected && { marginTop: 24 },
+        flat && flatListStyles.section,
+        flat && { marginTop: smallScreenNavigation ? 10 : 20 },
+        flat && smallScreenNavigation && flatListStyles.sectionOnPhone,
         style,
     ]
     const bottomSpacing = StyleSheet.flatten(baseStyle).marginBottom || 0
@@ -120,39 +131,52 @@ function ProjectSectionSurface({
     )
 
     return (
-        <ProjectSectionContext.Provider value={true}>
-            <TaskHierarchyBackgroundContext.Provider value={backgroundColor}>
-                <ProjectSectionAccentContext.Provider value={accentColor}>
-                    <ProjectSectionLastCommentTintContext.Provider value={lastCommentTint}>
-                        <ProjectSectionBorderContext.Provider value={borderColor}>
-                            <View style={localStyles.exitContainer}>
-                                <Animated.View
-                                    dataSet={projectId ? { taskProjectId: projectId } : undefined}
-                                    style={[baseStyle, exitStyle]}
-                                    onLayout={handleLayout}
-                                    testID="project-section"
-                                >
-                                    {children}
-                                    <ProjectCompletedSweep motion={sweepMotion} tint={lineColor} />
-                                </Animated.View>
-                                {exitStyle && (
-                                    <ProjectLineDisintegration
-                                        progress={exitMotion.disintegrate}
-                                        height={exitHeight}
-                                        tint={lineColor}
-                                    />
-                                )}
-                            </View>
-                        </ProjectSectionBorderContext.Provider>
-                    </ProjectSectionLastCommentTintContext.Provider>
-                </ProjectSectionAccentContext.Provider>
-            </TaskHierarchyBackgroundContext.Provider>
-        </ProjectSectionContext.Provider>
+        <FlatListContext.Provider value={flat}>
+            <ProjectSectionContext.Provider value={true}>
+                <TaskHierarchyBackgroundContext.Provider value={backgroundColor}>
+                    <ProjectSectionAccentContext.Provider value={accentColor}>
+                        <ProjectSectionLastCommentTintContext.Provider value={lastCommentTint}>
+                            <ProjectSectionBorderContext.Provider value={borderColor}>
+                                <View style={localStyles.exitContainer}>
+                                    <Animated.View
+                                        dataSet={projectId ? { taskProjectId: projectId } : undefined}
+                                        style={[baseStyle, exitStyle]}
+                                        onLayout={handleLayout}
+                                        testID="project-section"
+                                    >
+                                        {children}
+                                        <ProjectCompletedSweep motion={sweepMotion} tint={lineColor} />
+                                    </Animated.View>
+                                    {exitStyle && (
+                                        <ProjectLineDisintegration
+                                            progress={exitMotion.disintegrate}
+                                            height={exitHeight}
+                                            tint={lineColor}
+                                        />
+                                    )}
+                                </View>
+                            </ProjectSectionBorderContext.Provider>
+                        </ProjectSectionLastCommentTintContext.Provider>
+                    </ProjectSectionAccentContext.Provider>
+                </TaskHierarchyBackgroundContext.Provider>
+            </ProjectSectionContext.Provider>
+        </FlatListContext.Provider>
     )
 }
 
 export function ProjectSectionBody({ children, style }) {
-    return <View style={[taskHierarchyStyles.projectBody, style]}>{children}</View>
+    const flat = useFlatList()
+    return <View style={[taskHierarchyStyles.projectBody, style, flat && flatListStyles.body]}>{children}</View>
+}
+
+/**
+ * Boxes between the strip and the rows (assistant line, filters, OKRs). In the flat list the section
+ * reaches the screen edges on a phone, so they need the page margin back; elsewhere this adds nothing.
+ */
+export function ProjectSectionInset({ children, style }) {
+    const flat = useFlatList()
+    const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    return <View style={[flat && smallScreenNavigation && flatListStyles.inset, style]}>{children}</View>
 }
 
 const localStyles = StyleSheet.create({

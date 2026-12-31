@@ -6,6 +6,8 @@ import { useDispatch, useSelector } from 'react-redux'
 import GoalsProgressModal from '../UIComponents/FloatModals/GoalsProgressModal/GoalsProgressModal'
 import GoalsDoneProgressModal from '../UIComponents/FloatModals/GoalsProgressModal/GoalsDoneProgressModal'
 import GoalProgress from './GoalProgress'
+import GoalProgressRing from './GoalProgressRing'
+import { DYNAMIC_PERCENT } from './GoalsHelper'
 import Backend from '../../utils/BackendBridge'
 import { hideFloatPopup, showFloatPopup } from '../../redux/actions'
 import { storeModal, removeModal, MENTION_MODAL_ID, GOAL_PROGRESS_MODAL_ID } from '../ModalsManager/modalsManager'
@@ -20,6 +22,8 @@ export default function GoalProgressWrapper({
     progress,
     inDoneMilestone,
     dynamicProgress,
+    // AT-3448: the flat list shows a ring instead of the percentage box.
+    ring = false,
 }) {
     const dispatch = useDispatch()
     const isQuillTagEditorOpen = useSelector(state => state.isQuillTagEditorOpen)
@@ -76,14 +80,23 @@ export default function GoalProgressWrapper({
             isOpen={isOpen}
             contentLocation={mobile ? null : undefined}
         >
-            <View style={[{ marginTop: 4 }, style]}>
-                <GoalProgress
-                    projectId={projectId}
-                    openModal={openModal}
-                    progress={progress}
-                    disabled={disabled}
-                    dynamicProgress={dynamicProgress}
-                />
+            <View style={[!ring && { marginTop: 4 }, style]}>
+                {ring ? (
+                    <GoalProgressRing
+                        projectId={projectId}
+                        openModal={openModal}
+                        percent={progress === DYNAMIC_PERCENT ? dynamicProgress : progress}
+                        disabled={disabled}
+                    />
+                ) : (
+                    <GoalProgress
+                        projectId={projectId}
+                        openModal={openModal}
+                        progress={progress}
+                        disabled={disabled}
+                        dynamicProgress={dynamicProgress}
+                    />
+                )}
             </View>
         </AppPopover>
     )

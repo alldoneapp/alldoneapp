@@ -2,6 +2,7 @@ import React from 'react'
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import Avatar from '../../Avatar'
@@ -47,6 +48,7 @@ export default function ObservedFromSection({
     instanceKey,
     projectIndex,
 }) {
+    const flat = useFlatList()
     const dispatch = useDispatch()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -115,7 +117,7 @@ export default function ObservedFromSection({
 
     return owner ? (
         <View style={localStyles.container}>
-            <View style={localStyles.subContainer}>
+            <View style={[localStyles.subContainer, flat && flatListStyles.sectionHeading]}>
                 <TouchableOpacity
                     onPress={onPressHeader}
                     style={localStyles.centeredRow}

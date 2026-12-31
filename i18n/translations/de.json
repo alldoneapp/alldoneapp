@@ -983,6 +983,11 @@
     "Congrats - you have reached empty inbox across all your projects": "Herzlichen Glückwunsch - du hast empty inbox in all deinen Projekten erreicht",
     "Please select a project to add a new task": "Bitte wähle ein Projekt aus, um eine Aufgabe hinzuzufügen",
     "later tasks": "spätere Aufgaben",
+    "later goals": "spätere Ziele",
+    "hide later goals": "spätere Ziele ausblenden",
+    "Minutes": "Minuten",
+    "Hour": "Stunde",
+    "Hours": "Stunden",
     "hide later tasks": "verstecken von späteren Aufgaben",
     "Switch user": "Wechsle Nutzer",
     "Select user to switch to": "Wähle den Nutzer aus, zu dem Du wechselb möchtest",
@@ -4179,5 +4184,15 @@
     "annaChannelPhoneCall": "Telefonanruf",
     "annaChannelVoiceCall": "Sprachanruf",
     "annaChannelMacApp": "Mac App",
-    "annaChannelEmail": "E-Mail"
+    "annaChannelEmail": "E-Mail",
+    "flatList postponed": "{{count}}× verschoben",
+    "flatList percent": "{{value}} %",
+    "flatList milestone": "Meilenstein {{date}}",
+    "flatList milestone today": "Meilenstein heute",
+    "flatList milestone tomorrow": "Meilenstein morgen",
+    "flatList milestone overdue": "Meilenstein überfällig",
+    "flatList milestone today date": "Meilenstein heute, {{date}}",
+    "flatList milestone overdue date": "Meilenstein überfällig, {{date}}",
+    "flatList open tasks": "{{count}} Aufgaben offen",
+    "flatList open tasks one": "1 Aufgabe offen"
 }

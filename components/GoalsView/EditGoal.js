@@ -1,3 +1,4 @@
+import { useFlatEditorStyle } from '../TaskListView/flatList'
 import React, { useState, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cloneDeep, isEqual } from 'lodash'
@@ -74,6 +75,7 @@ export default function EditGoal({
     const dispatch = useDispatch()
     const smallScreen = useSelector(state => state.smallScreen)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
+    const flatEditorStyle = useFlatEditorStyle()
     const showFloatPopup = useSelector(state => state.showFloatPopup)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
     const addTaskSectionToOpenData = useSelector(state => state.addTaskSectionToOpenData)
@@ -297,6 +299,7 @@ export default function EditGoal({
             style={[
                 localStyles.container,
                 smallScreenNavigation ? localStyles.containerUnderBreakpoint : undefined,
+                flatEditorStyle,
                 style,
             ]}
         >

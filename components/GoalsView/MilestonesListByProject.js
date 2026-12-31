@@ -1,4 +1,4 @@
-import ProjectSection, { ProjectSectionBody } from '../TaskListView/ProjectSection'
+import ProjectSection, { ProjectSectionBody, ProjectSectionInset } from '../TaskListView/ProjectSection'
 import React, { useEffect, useRef } from 'react'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 
@@ -161,15 +161,19 @@ function MilestonesListByProject({
     const inOpenTab = goalsActiveTab === GOALS_OPEN_TAB_INDEX
 
     return canShowProject ? (
-        <ProjectSection projectId={projectId} projectColor={project.color} selected={!inAllProjects}>
+        <ProjectSection flat projectId={projectId} projectColor={project.color} selected={!inAllProjects}>
             <ProjectHeader
                 projectIndex={project.index}
                 projectId={project.id}
                 showGoalMore={inOpenTab}
                 showRootSectionNavigation={!inAllProjects}
             />
-            <ProjectSectionBody style={inAllProjects && { paddingTop: 26 }}>
-                {!inAllProjects && <ProjectAssistantLine project={project} />}
+            <ProjectSectionBody>
+                {!inAllProjects && (
+                    <ProjectSectionInset>
+                        <ProjectAssistantLine project={project} />
+                    </ProjectSectionInset>
+                )}
                 {loggedUserCanUpdateObject && inOpenTab && !isAnonymous && milestones.length === 0 && (
                     <AddGoals
                         projectId={projectId}
@@ -179,6 +183,7 @@ function MilestonesListByProject({
                         milestoneId={backlogId}
                         milestoneDate={BACKLOG_DATE_NUMERIC}
                         refId={`MainAdd${backlogId}_backlog`}
+                        showLineInFlatList
                     />
                 )}
                 {milestones.map((milestone, index) => {
@@ -229,13 +234,6 @@ function MilestonesListByProject({
                         expanded={goalsShowMoreExpanded}
                         contract={contractMilestones}
                         expand={expandMilestones}
-                        style={{
-                            marginTop:
-                                milestones.length > 0 && milestones[milestones.length - 1].date === BACKLOG_DATE_NUMERIC
-                                    ? 0
-                                    : -24,
-                            marginBottom: 24,
-                        }}
                     />
                 )}
                 {!inAllProjects && milestones.length === 0 && <EmptyGoalsSelectedProject />}

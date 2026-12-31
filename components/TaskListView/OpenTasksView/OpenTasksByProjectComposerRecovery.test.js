@@ -51,6 +51,7 @@ jest.mock('../ProjectSection', () => ({
     __esModule: true,
     default: 'ProjectSection',
     ProjectSectionBody: 'ProjectSectionBody',
+    ProjectSectionInset: 'ProjectSectionInset',
 }))
 jest.mock('../Header/ProjectHeader', () => 'ProjectHeader')
 jest.mock('./OpenTasksByDate', () => 'OpenTasksByDate')
@@ -59,7 +60,6 @@ jest.mock('./OpenTasksByProjectHandler', () => 'OpenTasksByProjectHandler')
 jest.mock('./BottomShowMoreButtonContainer', () => 'BottomShowMoreButtonContainer')
 jest.mock('../../MyDayView/AssistantLine/AssistantLine', () => 'AssistantLine')
 jest.mock('../OKRs/OKRSection', () => 'OKRSection')
-jest.mock('../Header/UpcomingMilestoneRow', () => 'UpcomingMilestoneRow')
 jest.mock('../PriorityFilters/TaskFiltersLine', () => 'TaskFiltersLine')
 jest.mock('./OpenTaskViewForAssistants/AssistantScheduleTimeline', () => 'AssistantScheduleDateSection')
 jest.mock('../TaskListSkeleton', () => 'TaskListSkeleton')
@@ -102,7 +102,9 @@ describe('selected project composer without published task dates (AT-2672)', () 
         const composer = tree.root.findByType('NewTaskSection')
         expect(composer.props).toMatchObject({ projectId: 'project-1', instanceKey: instance, dateIndex: 0 })
         expect(tree.root.findAllByType('AssistantLine')).toHaveLength(1)
-        expect(tree.root.findAllByType('UpcomingMilestoneRow')).toHaveLength(1)
+        // The flat list hides this line everywhere else; here it is all the list has.
+        expect(composer.props.showLineInFlatList).toBe(true)
+        expect(tree.root.findByType('ProjectSection').props.flat).toBe(true)
     })
 
     it.each(['self', 'other-user', 'anonymous', 'assistant'])(
@@ -113,7 +115,6 @@ describe('selected project composer without published task dates (AT-2672)', () 
             if (mode === 'assistant') mockState.currentUser.temperature = 0.7
             await render()
             expect(tree.root.findByType('ProjectHeader').props.allowProjectPostpone).toBe(mode === 'self')
-            expect(tree.root.findByType('UpcomingMilestoneRow').props.allowProjectPostpone).toBe(mode === 'self')
         }
     )
 

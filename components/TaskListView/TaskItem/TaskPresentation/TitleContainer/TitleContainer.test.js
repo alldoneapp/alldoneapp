@@ -2,6 +2,7 @@ import React from 'react'
 import { Animated, Text } from 'react-native'
 import renderer, { act } from 'react-test-renderer'
 
+jest.mock('react-redux', () => ({ useSelector: selector => selector({ smallScreenNavigation: false }) }))
 jest.mock('../../../../UIControls/SocialText/SocialText', () => 'SocialText')
 jest.mock('../../../../Tags/GmailTag', () => 'GmailTag')
 const mockIsGmailTask = jest.fn(() => false)

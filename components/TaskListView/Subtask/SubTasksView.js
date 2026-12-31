@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react'
+import { FLAT_ROW_INSET, FLAT_TITLE_INSET, useFlatList } from '../flatList'
 import { View } from 'react-native'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 import { setDomAttributes } from '../../../utils/setDomAttributes'
@@ -31,6 +32,7 @@ export default function SubTasksView({
     createSubtaskRequest,
 }) {
     const taskHierarchy = useTaskHierarchy()
+    const flat = useFlatList()
     const dispatch = useDispatch()
     const checkTaskItem = useSelector(state => state.checkTaskItem)
     const focusedTaskItem = useSelector(state => state.focusedTaskItem)
@@ -133,7 +135,15 @@ export default function SubTasksView({
         loggedUserIsParentTaskOwner || !ProjectHelper.checkIfLoggedUserIsNormalUserInGuide(projectId)
 
     return (
-        <View style={taskHierarchy ? taskHierarchyStyles.subtasks : { marginLeft: 34 }}>
+        <View
+            style={
+                flat
+                    ? { marginLeft: FLAT_TITLE_INSET - FLAT_ROW_INSET }
+                    : taskHierarchy
+                      ? taskHierarchyStyles.subtasks
+                      : { marginLeft: 34 }
+            }
+        >
             {renderedSubtaskList.length > 0
                 ? isActiveOrganizeMode
                     ? renderedSubtaskList.map(subTask => {

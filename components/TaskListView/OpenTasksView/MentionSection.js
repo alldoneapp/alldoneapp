@@ -2,6 +2,7 @@ import React from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import { TaskHierarchyGroup } from '../TaskHierarchy'
+import { flatListStyles, useFlatList } from '../flatList'
 
 import styles, { colors } from '../../styles/global'
 import Icon from '../../Icon'
@@ -13,6 +14,7 @@ import GeneralTasksHeader from './GeneralTasksHeader'
 import SwipeableGeneralTasksHeader from './SwipeableGeneralTasksHeader'
 
 export default function MentionSection({ projectId, dateIndex, instanceKey, isActiveOrganizeMode }) {
+    const flat = useFlatList()
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
     const mentionTasks = useSelector(state => state.filteredOpenTasksStore[instanceKey][dateIndex][MENTION_TASK_INDEX])
     const openMilestones = useSelector(state => state.openMilestonesByProjectInTasks[projectId])
@@ -39,7 +41,7 @@ export default function MentionSection({ projectId, dateIndex, instanceKey, isAc
     const showGneralTasksHeader = sortedMentionTasks.length > 0 && sortedMentionTasks[0][0] !== NOT_PARENT_GOAL_INDEX
     return (
         <View style={localStyles.container}>
-            <View style={localStyles.subContainer}>
+            <View style={[localStyles.subContainer, flat && flatListStyles.sectionHeading]}>
                 <View style={localStyles.centeredRow}>
                     <Icon name="at-sign" color={colors.UtilityGreen300} size={20} />
                     <View style={{ marginLeft: 8 }}>

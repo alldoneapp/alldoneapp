@@ -9,6 +9,7 @@ import styles, { colors } from '../styles/global'
 import { resolveColors, resolveSurfaceColor, subscribeColorMode } from '../../Themes/colorMode'
 import GoalProgressWrapper from './GoalProgressWrapper'
 import SocialText from '../UIControls/SocialText/SocialText'
+import FlatGoalRow from './FlatGoalRow'
 import GoalProgressBar from './GoalProgressBar'
 import GoalDoneProgressBar from './GoalDoneProgressBar'
 import GoalsSwipeBackground from './GoalsSwipeBackground'
@@ -28,7 +29,8 @@ import Icon from '../Icon'
 import TaskSummarizeTags from '../Tags/TaskSummarizeTags'
 import GoalItemTagsArea from './GoalItemTagsArea'
 import GoalMobileTags from './GoalMobileTags'
-import { LINKED_OBJECT_TYPE_GOAL } from '../../utils/LinkingHelper'
+import { getDvTabLink, LINKED_OBJECT_TYPE_GOAL } from '../../utils/LinkingHelper'
+import URLTrigger from '../../URLSystem/URLTrigger'
 import { BACKLOG_DATE_NUMERIC } from '../TaskListView/Utils/TasksHelper'
 import { isEqual } from 'lodash'
 import { FEED_PUBLIC_FOR_ALL } from '../Feeds/Utils/FeedsConstants'
@@ -376,6 +378,8 @@ export default class GoalItemPresentation extends PureComponent {
     }
 
     needRenderTagsInNextLine = () => {
+        // The flat row has no chips to place.
+        if (this.props.flat) return
         if (this.state.smallScreenNavigation) {
             this.needRenderMobileTagsBesideTitle()
             return
@@ -420,6 +424,12 @@ export default class GoalItemPresentation extends PureComponent {
 
     onMobileTagsExpandedChange = mobileTagsExpanded => {
         this.setStateIfMounted({ mobileTagsExpanded })
+    }
+
+    openLinkedTasks = event => {
+        event?.stopPropagation?.()
+        const { projectId, goal } = this.props
+        URLTrigger.processUrl(NavigationService, getDvTabLink(projectId, goal.id, 'goals', 'tasks/open'))
     }
 
     onLayoutContainers = () => {
@@ -472,6 +482,9 @@ export default class GoalItemPresentation extends PureComponent {
             parentGoaltasks,
             areObservedTask,
             inCommentPopup,
+            // AT-3448: one plain row in the flat list (FlatGoalRow). Only list rows pass it; the
+            // comment popup opens from inside the list and must keep its own look.
+            flat = false,
             inHierarchyCard = !inCommentPopup,
             hierarchyBackgroundColor = this.context,
         } = this.props
@@ -497,9 +510,11 @@ export default class GoalItemPresentation extends PureComponent {
         // Match the project surface while keeping the swipe actions underneath hidden at rest.
         const restingBackgroundColor = inCommentPopup
             ? colors.Secondary200
-            : inHierarchyCard
-              ? hierarchyBackgroundColor
-              : colors.Surface
+            : flat && isHighlight
+              ? goal.hasStar
+              : inHierarchyCard
+                ? hierarchyBackgroundColor
+                : colors.Surface
         const outputColors = resolveColors([
             colors.UtilityYellow125,
             resolveSurfaceColor(restingBackgroundColor),
@@ -544,7 +559,13 @@ export default class GoalItemPresentation extends PureComponent {
         const mobileTagsBeside = smallScreenNavigation && mobileTagsBesideTitle && !mobileTagsExpanded
 
         return (
-            <View style={[localStyles.globalContainer, inHierarchyCard && isInTaskList && { paddingTop: 0 }]}>
+            <View
+                style={[
+                    localStyles.globalContainer,
+                    inHierarchyCard && isInTaskList && { paddingTop: 0 },
+                    flat && { paddingVertical: 0 },
+                ]}
+            >
                 <View style={localStyles.container}>
                     <GoalsSwipeBackground needToShowReminderButton={isInTaskList} />
                     <Swipeable
@@ -566,162 +587,215 @@ export default class GoalItemPresentation extends PureComponent {
                         failOffsetY={[-5, 5]}
                         {...this.swipeCloseGuard}
                     >
-                        <Animated.View
-                            onLayout={this.onLayoutContainers}
-                            nativeID={`goal_container_${projectId}_${goal.id}`}
-                            style={[
-                                localStyles.border,
-                                inHierarchyCard && localStyles.cardHeaderCorners,
-                                { backgroundColor: backColor },
-                                activeDragGoalMode && { paddingRight: 28 },
-                            ]}
-                        >
-                            <ProjectMoveIndicator object={goal} />
+                        {flat ? (
                             <Animated.View
-                                style={[
-                                    localStyles.borderInside,
-                                    inHierarchyCard && localStyles.cardHeaderCorners,
-                                    { backgroundColor: backColor, borderColor: borderColor },
-                                    isHighlight && localStyles.highlightBorder,
-                                ]}
-                            />
-                        </Animated.View>
-                        {inDoneMilestone ? (
-                            <GoalDoneProgressBar
-                                progressByDoneMilestone={progressByDoneMilestone}
-                                milestoneId={milestoneId}
-                                barColor={highLightColor}
-                                style={inHierarchyCard && [localStyles.cardHeaderCorners, { overflow: 'hidden' }]}
-                            />
-                        ) : (
-                            <GoalProgressBar
-                                progress={progress}
-                                barColor={progressBarColor}
-                                dynamicProgress={dynamicProgress}
-                                style={inHierarchyCard && localStyles.cardHeaderCorners}
-                            />
-                        )}
-
-                        <View
-                            style={[
-                                localStyles.internalContainer,
-                                (smallScreenNavigation || tagsOnOwnLine) && localStyles.mobileContainer,
-                            ]}
-                            pointerEvents={
-                                isLocked || activeDragGoalMode || isActiveOrganizeModeInTasks ? 'none' : 'auto'
-                            }
-                        >
-                            <GoalProgressWrapper
-                                goal={goal}
-                                progress={progressToShow}
-                                projectId={projectId}
-                                disabled={blockAction || isAnonymous || !loggedUserCanUpdateObject}
-                                inDoneMilestone={inDoneMilestone}
-                                dynamicProgress={dynamicProgress}
-                            />
-                            <TouchableOpacity
-                                onPress={!blockAction ? onPress : undefined}
-                                style={[
-                                    localStyles.content,
-                                    smallScreenNavigation && { minWidth: 0 },
-                                    tagsOnOwnLine && localStyles.contentBesideProgress,
-                                ]}
-                                disabled={blockAction}
+                                nativeID={`goal_container_${projectId}_${goal.id}`}
+                                style={{ backgroundColor: backColor }}
+                                pointerEvents={
+                                    isLocked || activeDragGoalMode || isActiveOrganizeModeInTasks ? 'none' : 'auto'
+                                }
                             >
-                                <View
-                                    style={localStyles.descriptionContainer}
-                                    pointerEvents={!loggedUserCanUpdateObject && !isLocked ? 'none' : 'auto'}
+                                <ProjectMoveIndicator object={goal} />
+                                <FlatGoalRow
+                                    goal={goal}
+                                    projectId={projectId}
+                                    progress={progressToShow}
+                                    inTaskList={isInTaskList}
+                                    inDoneMilestone={inDoneMilestone}
+                                    tasksAmount={tasksAmount}
+                                    onPress={!blockAction ? onPress : undefined}
+                                    onTasksPress={this.openLinkedTasks}
+                                    progressDisabled={blockAction || isAnonymous || !loggedUserCanUpdateObject}
+                                    dragMode={activeDragGoalMode}
+                                />
+                            </Animated.View>
+                        ) : (
+                            <>
+                                <Animated.View
+                                    onLayout={this.onLayoutContainers}
+                                    nativeID={`goal_container_${projectId}_${goal.id}`}
+                                    style={[
+                                        localStyles.border,
+                                        inHierarchyCard && localStyles.cardHeaderCorners,
+                                        { backgroundColor: backColor },
+                                        activeDragGoalMode && { paddingRight: 28 },
+                                    ]}
                                 >
-                                    <SocialText
-                                        elementId={`social_text_${projectId}_${goal.id}`}
+                                    <ProjectMoveIndicator object={goal} />
+                                    <Animated.View
                                         style={[
-                                            styles.body1,
-                                            localStyles.descriptionText,
-                                            { color: inCommentPopup ? colors.UtilityBlue100 : colors.Text01 },
+                                            localStyles.borderInside,
+                                            inHierarchyCard && localStyles.cardHeaderCorners,
+                                            { backgroundColor: backColor, borderColor: borderColor },
+                                            isHighlight && localStyles.highlightBorder,
+                                        ]}
+                                    />
+                                </Animated.View>
+                                {inDoneMilestone ? (
+                                    <GoalDoneProgressBar
+                                        progressByDoneMilestone={progressByDoneMilestone}
+                                        milestoneId={milestoneId}
+                                        barColor={highLightColor}
+                                        style={
+                                            inHierarchyCard && [localStyles.cardHeaderCorners, { overflow: 'hidden' }]
+                                        }
+                                    />
+                                ) : (
+                                    <GoalProgressBar
+                                        progress={progress}
+                                        barColor={progressBarColor}
+                                        dynamicProgress={dynamicProgress}
+                                        style={inHierarchyCard && localStyles.cardHeaderCorners}
+                                    />
+                                )}
+
+                                <View
+                                    style={[
+                                        localStyles.internalContainer,
+                                        (smallScreenNavigation || tagsOnOwnLine) && localStyles.mobileContainer,
+                                    ]}
+                                    pointerEvents={
+                                        isLocked || activeDragGoalMode || isActiveOrganizeModeInTasks ? 'none' : 'auto'
+                                    }
+                                >
+                                    <GoalProgressWrapper
+                                        goal={goal}
+                                        progress={progressToShow}
+                                        projectId={projectId}
+                                        disabled={blockAction || isAnonymous || !loggedUserCanUpdateObject}
+                                        inDoneMilestone={inDoneMilestone}
+                                        dynamicProgress={dynamicProgress}
+                                    />
+                                    <TouchableOpacity
+                                        onPress={!blockAction ? onPress : undefined}
+                                        style={[
+                                            localStyles.content,
+                                            smallScreenNavigation && { minWidth: 0 },
+                                            tagsOnOwnLine && localStyles.contentBesideProgress,
+                                        ]}
+                                        disabled={blockAction}
+                                    >
+                                        <View
+                                            style={localStyles.descriptionContainer}
+                                            pointerEvents={!loggedUserCanUpdateObject && !isLocked ? 'none' : 'auto'}
+                                        >
+                                            <SocialText
+                                                elementId={`social_text_${projectId}_${goal.id}`}
+                                                style={[
+                                                    styles.body1,
+                                                    localStyles.descriptionText,
+                                                    { color: inCommentPopup ? colors.UtilityBlue100 : colors.Text01 },
+                                                    activeDragGoalMode && { paddingRight: 28 },
+                                                ]}
+                                                normalStyle={{ whiteSpace: 'normal' }}
+                                                numberOfLines={3}
+                                                wrapText={true}
+                                                projectId={projectId}
+                                                bgColor={backColor}
+                                            >
+                                                {extendedName}
+                                            </SocialText>
+                                        </View>
+                                    </TouchableOpacity>
+                                    <View
+                                        style={[
+                                            localStyles.tagsArea,
+                                            smallScreenNavigation && !mobileTagsBeside && localStyles.mobileTagsArea,
+                                            tagsOnOwnLine && localStyles.tagsOwnLineArea,
                                             activeDragGoalMode && { paddingRight: 28 },
                                         ]}
-                                        normalStyle={{ whiteSpace: 'normal' }}
-                                        numberOfLines={3}
-                                        wrapText={true}
-                                        projectId={projectId}
-                                        bgColor={backColor}
                                     >
-                                        {extendedName}
-                                    </SocialText>
-                                </View>
-                            </TouchableOpacity>
-                            <View
-                                style={[
-                                    localStyles.tagsArea,
-                                    smallScreenNavigation && !mobileTagsBeside && localStyles.mobileTagsArea,
-                                    tagsOnOwnLine && localStyles.tagsOwnLineArea,
-                                    activeDragGoalMode && { paddingRight: 28 },
-                                ]}
-                            >
-                                {smallScreenNavigation ? (
-                                    <GoalMobileTags
-                                        besideTitle={mobileTagsBeside}
-                                        rowNativeID={`mobile_goal_tags_${projectId}_${goal.id}`}
-                                        onRowLayout={this.onLayoutContainers}
-                                        onExpandedChange={this.onMobileTagsExpandedChange}
-                                        projectId={projectId}
-                                        goal={goal}
-                                        assigneesIds={assigneesIds}
-                                        assigneesCapacity={assigneesCapacity}
-                                        commentsData={goal.commentsData}
-                                        disableTagsActions={isAnonymous}
-                                        backlinksCount={backlinksCount}
-                                        backlinkObject={backlinkObject}
-                                        parentMilestonesData={parentMilestonesData}
-                                        inDoneMilestone={inDoneMilestone}
-                                        tasksAmount={tasksAmount}
-                                        isEmptyGoal={isEmptyGoal}
-                                        parentGoaltasks={parentGoaltasks}
-                                        areObservedTask={areObservedTask}
-                                        inParentGoal={inParentGoal}
-                                        loggedUserCanUpdateObject={loggedUserCanUpdateObject}
-                                        inCommentPopup={inCommentPopup}
-                                    />
-                                ) : showSummarizeTag ? (
-                                    <>
-                                        {amountTags > 0 && (
-                                            <TaskSummarizeTags
-                                                amountTags={amountTags}
-                                                onPress={this.toogleShowTagsSummarizeArea}
-                                            />
-                                        )}
-                                        <View
-                                            style={{
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                flexDirection: 'row',
-                                            }}
-                                        >
-                                            <GoalItemAssigneesArea
+                                        {smallScreenNavigation ? (
+                                            <GoalMobileTags
+                                                besideTitle={mobileTagsBeside}
+                                                rowNativeID={`mobile_goal_tags_${projectId}_${goal.id}`}
+                                                onRowLayout={this.onLayoutContainers}
+                                                onExpandedChange={this.onMobileTagsExpandedChange}
                                                 projectId={projectId}
                                                 goal={goal}
                                                 assigneesIds={assigneesIds}
                                                 assigneesCapacity={assigneesCapacity}
-                                                disableTagsActions={isAnonymous || !loggedUserCanUpdateObject}
+                                                commentsData={goal.commentsData}
+                                                disableTagsActions={isAnonymous}
+                                                backlinksCount={backlinksCount}
+                                                backlinkObject={backlinkObject}
+                                                parentMilestonesData={parentMilestonesData}
                                                 inDoneMilestone={inDoneMilestone}
+                                                tasksAmount={tasksAmount}
+                                                isEmptyGoal={isEmptyGoal}
+                                                parentGoaltasks={parentGoaltasks}
+                                                areObservedTask={areObservedTask}
+                                                inParentGoal={inParentGoal}
+                                                loggedUserCanUpdateObject={loggedUserCanUpdateObject}
+                                                inCommentPopup={inCommentPopup}
                                             />
-                                        </View>
-                                    </>
-                                ) : (
+                                        ) : showSummarizeTag ? (
+                                            <>
+                                                {amountTags > 0 && (
+                                                    <TaskSummarizeTags
+                                                        amountTags={amountTags}
+                                                        onPress={this.toogleShowTagsSummarizeArea}
+                                                    />
+                                                )}
+                                                <View
+                                                    style={{
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        flexDirection: 'row',
+                                                    }}
+                                                >
+                                                    <GoalItemAssigneesArea
+                                                        projectId={projectId}
+                                                        goal={goal}
+                                                        assigneesIds={assigneesIds}
+                                                        assigneesCapacity={assigneesCapacity}
+                                                        disableTagsActions={isAnonymous || !loggedUserCanUpdateObject}
+                                                        inDoneMilestone={inDoneMilestone}
+                                                    />
+                                                </View>
+                                            </>
+                                        ) : (
+                                            <GoalItemTagsArea
+                                                projectId={projectId}
+                                                goal={goal}
+                                                assigneesIds={assigneesIds}
+                                                assigneesCapacity={assigneesCapacity}
+                                                commentsData={goal.commentsData}
+                                                onLayoutTagsContainer={this.onLayoutContainers}
+                                                containerStyle={tagsOnOwnLine ? localStyles.tagsOwnLine : null}
+                                                disableTagsActions={isAnonymous}
+                                                backlinksCount={backlinksCount}
+                                                backlinkObject={backlinkObject}
+                                                parentMilestonesData={parentMilestonesData}
+                                                inDoneMilestone={inDoneMilestone}
+                                                showAssignees={true}
+                                                tasksAmount={tasksAmount}
+                                                isEmptyGoal={isEmptyGoal}
+                                                parentGoaltasks={parentGoaltasks}
+                                                areObservedTask={areObservedTask}
+                                                inParentGoal={inParentGoal}
+                                                loggedUserCanUpdateObject={loggedUserCanUpdateObject}
+                                                inCommentPopup={inCommentPopup}
+                                            />
+                                        )}
+                                    </View>
+                                </View>
+                                {showSummarizeTag && showTagsSummarizeArea && (
                                     <GoalItemTagsArea
                                         projectId={projectId}
                                         goal={goal}
                                         assigneesIds={assigneesIds}
                                         assigneesCapacity={assigneesCapacity}
                                         commentsData={goal.commentsData}
+                                        containerStyle={localStyles.summrizeTagsArea}
+                                        tagStyle={localStyles.summrizeTag}
                                         onLayoutTagsContainer={this.onLayoutContainers}
-                                        containerStyle={tagsOnOwnLine ? localStyles.tagsOwnLine : null}
                                         disableTagsActions={isAnonymous}
                                         backlinksCount={backlinksCount}
                                         backlinkObject={backlinkObject}
                                         parentMilestonesData={parentMilestonesData}
                                         inDoneMilestone={inDoneMilestone}
-                                        showAssignees={true}
+                                        showAssignees={false}
                                         tasksAmount={tasksAmount}
                                         isEmptyGoal={isEmptyGoal}
                                         parentGoaltasks={parentGoaltasks}
@@ -731,47 +805,22 @@ export default class GoalItemPresentation extends PureComponent {
                                         inCommentPopup={inCommentPopup}
                                     />
                                 )}
-                            </View>
-                        </View>
-                        {showSummarizeTag && showTagsSummarizeArea && (
-                            <GoalItemTagsArea
-                                projectId={projectId}
-                                goal={goal}
-                                assigneesIds={assigneesIds}
-                                assigneesCapacity={assigneesCapacity}
-                                commentsData={goal.commentsData}
-                                containerStyle={localStyles.summrizeTagsArea}
-                                tagStyle={localStyles.summrizeTag}
-                                onLayoutTagsContainer={this.onLayoutContainers}
-                                disableTagsActions={isAnonymous}
-                                backlinksCount={backlinksCount}
-                                backlinkObject={backlinkObject}
-                                parentMilestonesData={parentMilestonesData}
-                                inDoneMilestone={inDoneMilestone}
-                                showAssignees={false}
-                                tasksAmount={tasksAmount}
-                                isEmptyGoal={isEmptyGoal}
-                                parentGoaltasks={parentGoaltasks}
-                                areObservedTask={areObservedTask}
-                                inParentGoal={inParentGoal}
-                                loggedUserCanUpdateObject={loggedUserCanUpdateObject}
-                                inCommentPopup={inCommentPopup}
-                            />
-                        )}
-                        {inHierarchyCard && (
-                            <ProjectSectionBorderContext.Consumer>
-                                {projectBorderColor => (
-                                    <Animated.View
-                                        pointerEvents="none"
-                                        style={[
-                                            taskHierarchyStyles.goalRowOutline,
-                                            projectBorderColor && { borderColor: projectBorderColor },
-                                            !isInTaskList && { top: 0, left: 0, right: 0 },
-                                            isHighlight && { borderColor },
-                                        ]}
-                                    />
+                                {inHierarchyCard && (
+                                    <ProjectSectionBorderContext.Consumer>
+                                        {projectBorderColor => (
+                                            <Animated.View
+                                                pointerEvents="none"
+                                                style={[
+                                                    taskHierarchyStyles.goalRowOutline,
+                                                    projectBorderColor && { borderColor: projectBorderColor },
+                                                    !isInTaskList && { top: 0, left: 0, right: 0 },
+                                                    isHighlight && { borderColor },
+                                                ]}
+                                            />
+                                        )}
+                                    </ProjectSectionBorderContext.Consumer>
                                 )}
-                            </ProjectSectionBorderContext.Consumer>
+                            </>
                         )}
                     </Swipeable>
                     <GoalSwipeDateRangeWrapper
@@ -784,7 +833,7 @@ export default class GoalItemPresentation extends PureComponent {
                     />
                 </View>
                 {activeDragGoalMode && (
-                    <View style={localStyles.sixDots}>
+                    <View style={[localStyles.sixDots, flat && { right: 12, top: 10 }]}>
                         <Icon name="six-dots-vertical" size={24} color={colors.Text03} />
                     </View>
                 )}

@@ -55,6 +55,7 @@ import MainButtonsArea from './MainButtonsArea'
 import SecondaryButtonsArea from './SecondaryButtonsArea'
 import TaskInputArea from './TaskInputArea'
 import CheckboxAndIcon from './CheckboxAndIcon'
+import { useFlatEditorStyle } from '../flatList'
 import { ACTION_BAR_HORIZONTAL_PADDING, taskEditorLayout } from './TaskEditorLayout'
 import useSingleFlightSubmit, { RELEASE_AFTER_SUBMISSION } from '../../../hooks/useSingleFlightSubmit'
 import useTaskEditorLock from '../../../hooks/useTaskEditorLock'
@@ -122,6 +123,7 @@ export default function EditTask({
     const addTaskRepeatMode = useSelector(state => state.addTaskRepeatMode)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const isMiddleScreen = useSelector(state => state.isMiddleScreen)
+    const flatEditorStyle = useFlatEditorStyle()
     const showGlobalSearchPopup = useSelector(state => state.showGlobalSearchPopup)
     const selectedNavItem = useSelector(state => state.selectedNavItem)
     const addTaskSectionToOpenData = useSelector(state => state.addTaskSectionToOpenData)
@@ -771,6 +773,7 @@ export default function EditTask({
                 isSubtask ? localStyles.subtaskContainer : undefined,
                 isMiddleScreen ? localStyles.containerUnderBreakpoint : undefined,
                 adding && !isSubtask ? taskEditorLayout.inlineEditor : undefined,
+                flatEditorStyle,
             ]}
         >
             <TaskInputArea

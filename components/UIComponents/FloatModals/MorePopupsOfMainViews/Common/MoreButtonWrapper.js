@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 
 import MoreButton from './MoreButton'
 import { HeaderActionsContext, taskHierarchyStyles } from '../../../../TaskListView/TaskHierarchy'
+import { useFlatList } from '../../../../TaskListView/flatList'
 import { colors } from '../../../../styles/global'
 import { MORE_BUTTON_MAIN_VIEWS_MODAL_ID, removeModal, storeModal } from '../../../../ModalsManager/modalsManager'
 import MoreButtonModal from '../../MorePopupsOfEditModals/Common/MoreButtonModal'
@@ -31,6 +32,7 @@ function MoreButtonWrapper(
     ref
 ) {
     const inHeader = useContext(HeaderActionsContext)
+    const flat = useFlatList()
     const mobile = useSelector(state => state.smallScreenNavigation)
     const [isOpen, setIsOpen] = useState(false)
     const dispatch = useDispatch()
@@ -105,6 +107,7 @@ function MoreButtonWrapper(
                             buttonStyle,
                             inHeader && taskHierarchyStyles.headerMoreButton,
                             inHeader && mobile && taskHierarchyStyles.headerMoreButtonMobile,
+                            inHeader && flat && taskHierarchyStyles.plainHeaderButton,
                         ]}
                         disabled={disabled}
                         shortcut={shortcut}
@@ -119,6 +122,7 @@ function MoreButtonWrapper(
                         buttonStyle,
                         inHeader && taskHierarchyStyles.headerMoreButton,
                         inHeader && mobile && taskHierarchyStyles.headerMoreButtonMobile,
+                        inHeader && flat && taskHierarchyStyles.plainHeaderButton,
                     ]}
                     disabled={disabled}
                     shortcut={shortcut}

@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react'
+import { useFlatList } from '../flatList'
+import { checkIfSelectedAllProjects } from '../../SettingsView/ProjectsSettings/ProjectHelper'
 import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
@@ -12,6 +14,14 @@ export default function ProjectAndUserData({ projectIndex, projectId, badge, use
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
     const { showFollowedBubble, showUnfollowedBubble, totalFollowed, totalUnfollowed } =
         useShowNewCommentsBubbleInBoard(projectId)
+
+    // AT-3448: in "All projects" the flat list's strips all show the logged-in user's own board, so
+    // the name says nothing there. It stays for anyone else's board and in a selected project, where
+    // it opens the user picker.
+    const flat = useFlatList()
+    const loggedUserId = useSelector(state => state.loggedUser.uid)
+    const inAllProjects = useSelector(state => checkIfSelectedAllProjects(state.selectedProjectIndex))
+    const hideUser = flat && inAllProjects && userInHeader.uid === loggedUserId
 
     const [titleWidth, setTitleWidth] = useState('auto')
     const subContainer = useRef()
@@ -35,16 +45,18 @@ export default function ProjectAndUserData({ projectIndex, projectId, badge, use
                     textColor={headerTextColor}
                 />
 
-                {(userInHeader.displayName !== undefined || userInHeader.photoURL !== undefined) && (
+                {!hideUser && (userInHeader.displayName !== undefined || userInHeader.photoURL !== undefined) && (
                     <View style={[localStyles.dotSeparator, headerTextColor && { backgroundColor: headerTextColor }]} />
                 )}
 
-                <UserLine
-                    projectIndex={projectIndex}
-                    projectId={projectId}
-                    user={userInHeader}
-                    textColor={headerTextColor}
-                />
+                {!hideUser && (
+                    <UserLine
+                        projectIndex={projectIndex}
+                        projectId={projectId}
+                        user={userInHeader}
+                        textColor={headerTextColor}
+                    />
+                )}
                 {showFollowedBubble && (
                     <NotificationBubble
                         amount={totalFollowed}

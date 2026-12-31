@@ -50,6 +50,8 @@ function AddTaskTag({
     headerAction = true,
     iconSize,
     floating,
+    // AT-3448: only a grey plus, for the flat list's project strip.
+    plain,
     // The empty-inbox call to action (AT-2306) is the same control at a bigger
     // size — sharing the component keeps one popup wiring (popover, float-popup
     // bookkeeping, mention-modal-aware close) instead of a second copy of it.
@@ -254,6 +256,7 @@ function AddTaskTag({
                     !large &&
                     (smallScreenNavigation || forceShrink) &&
                     taskHierarchyStyles.headerAddButtonMobile,
+                plain && taskHierarchyStyles.plainHeaderButton,
                 style,
             ]}
             ref={holdToDictate ? setTriggerNode : undefined}
@@ -275,11 +278,11 @@ function AddTaskTag({
             <View style={localStyles.icon}>
                 <Icon
                     name={headerAction && !large ? 'plus' : 'check-square'}
-                    size={iconSize || (large ? 20 : 16)}
-                    color={(headerAction && !large) || primary ? '#ffffff' : colors.Text03}
+                    size={iconSize || (large || plain ? 20 : 16)}
+                    color={plain ? colors.Text02 : (headerAction && !large) || primary ? '#ffffff' : colors.Text03}
                 />
             </View>
-            {showLabel && (
+            {showLabel && !plain && (
                 <Text
                     style={[
                         large ? styles.subtitle1 : styles.subtitle2,

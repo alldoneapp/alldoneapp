@@ -16,6 +16,7 @@ import { sortTasksByPriority } from '../../../utils/TaskPriority'
 import { useIsUserEditing } from '../../../utils/editingGuard'
 import { holdWhileEditing } from './focusSectionPin'
 import { holdTaskOrder } from './taskPlacementHold'
+import { useFlatList } from '../flatList'
 import { taskPresentationLayout } from '../TaskItem/TaskPresentation/TaskPresentationLayout'
 import useProjectPostponePreview from '../../../hooks/useProjectPostponePreview'
 import { projectTaskPreview } from '../../../utils/backends/Tasks/optimisticProjectPostpone'
@@ -37,6 +38,7 @@ export default function TasksList({
     focusedTaskId,
 }) {
     const subtaskByTaskStore = useSelector(state => state.subtaskByTaskStore[instanceKey])
+    const flat = useFlatList()
     const dateFormatted = useSelector(
         state => state.filteredOpenTasksStore?.[instanceKey]?.[dateIndex]?.[DATE_TASK_INDEX]
     )
@@ -99,7 +101,7 @@ export default function TasksList({
         (_, index) => amountToRender === undefined || amountToRender === null || amountToRender > index
     )
     return (
-        <View style={[taskPresentationLayout.listContainer, containerStyle]}>
+        <View style={[!flat && taskPresentationLayout.listContainer, containerStyle]}>
             {isActiveOrganizeMode ? (
                 <DroppableTaskList
                     projectId={projectId}

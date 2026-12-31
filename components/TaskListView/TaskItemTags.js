@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useFlatList } from './flatList'
 import { StyleSheet, View } from 'react-native'
 import TaskSummarizeTags from '../Tags/TaskSummarizeTags'
 import { useSelector } from 'react-redux'
@@ -62,16 +63,20 @@ const TaskItemTags = ({
 
     const isMobile = smallScreenNavigation || smallScreenNavSidebarCollapsed
 
-    const needSummarize = shouldSummarizeTaskTags({
-        amountTags,
-        inMyDayAndNotSubtask,
-        showSummarizeTagInByTime,
-        isCalendarTask: !!task.calendarData,
-        hasPriorityTag: normalizeTaskPriority(task.priority) !== TASK_PRIORITY_NONE,
-        trailingTagsCrowdTitle,
-        tablet,
-        isMobile,
-    })
+    // AT-3448: the flat list has its own line for them, so nothing needs to be folded away.
+    const flat = useFlatList()
+    const needSummarize =
+        !flat &&
+        shouldSummarizeTaskTags({
+            amountTags,
+            inMyDayAndNotSubtask,
+            showSummarizeTagInByTime,
+            isCalendarTask: !!task.calendarData,
+            hasPriorityTag: normalizeTaskPriority(task.priority) !== TASK_PRIORITY_NONE,
+            trailingTagsCrowdTitle,
+            tablet,
+            isMobile,
+        })
 
     const toggleVisibleTags = e => {
         e.preventDefault()

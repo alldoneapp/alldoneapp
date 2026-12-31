@@ -1,4 +1,5 @@
 import React from 'react'
+import { useFlatList } from '../../../flatList'
 import { Animated, StyleSheet, TouchableOpacity } from 'react-native'
 
 import CheckBox from '../../../../CheckBox'
@@ -30,6 +31,7 @@ export default function CheckBoxContainer({
     loggedUserCanUpdateObject,
     completionCelebration,
 }) {
+    const flat = useFlatList()
     const needToShowAnInteractionModal =
         !isSubtask &&
         (pending ||
@@ -50,7 +52,7 @@ export default function CheckBoxContainer({
 
     return (
         <TouchableOpacity
-            style={[localStyles.checkBox, isSubtask && subTaskStyles.checkBox]}
+            style={[localStyles.checkBox, isSubtask && subTaskStyles.checkBox, flat && localStyles.flatCheckBox]}
             accessible={!!isNextStepAi}
             accessibilityLabel={isNextStepAi ? translate('Run AI step') : undefined}
             title={isNextStepAi ? translate('Run AI step') : undefined}
@@ -102,6 +104,10 @@ export default function CheckBoxContainer({
 }
 
 const localStyles = StyleSheet.create({
+    // 24px box, 20px title line: centred on the first line.
+    flatCheckBox: {
+        marginTop: -2,
+    },
     checkBox: {
         marginTop: 8,
     },
