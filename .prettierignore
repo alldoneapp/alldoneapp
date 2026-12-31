@@ -19,6 +19,9 @@ cloudflare/email-worker/package-lock.json
 *.snap
 .firebase
 
+# Shared with the alldone.team repository, which keeps a copy: stay comparable with it.
+collab-server
+
 # svgr-generated index with syntactically invalid export names (unimported
 # dead output of the `npm run svg` script) — prettier hard-errors on it.
 assets/svg/LandingPage/exp/index.js

@@ -56,6 +56,7 @@ bigger change.
 - `functions/` - Firebase Cloud Functions (v2 syntax: `onDocument*`, `onSchedule`, `onCall`, `onRequest`); they cannot import app code
 - `i18n/translations/` - Localization (en.json, de.json, es.json)
 - `web-bundler/` - The deployed webpack 5 build
+- `collab-server/` - Live collaboration server for notes (Cloud Run, deployed by hand)
 - Entity screens follow `[Entity]DetailedView` naming (TaskDetailedView, GoalDetailedView, …)
 
 ## Rules that apply to almost every change

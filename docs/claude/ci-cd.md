@@ -38,6 +38,9 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
 - **A deployable web build fails on a missing variable** (`ci/replace-envs.sh`). An empty one
   compiles cleanly and ships an app that cannot reach Firebase. Branch builds set
   `ALLOW_EMPTY_ENVS=1` and are thrown away.
+- **`collab-server/` is tested and never deployed by CI (`test-collab-server`).** The notes server
+  keeps open rooms in memory, so a deploy disconnects everybody who edits a note. Deploy it by hand
+  (`collab-server/README.md`). It has its own dependencies and `node --test` suites; Jest ignores it.
 - **`setup_functions.sh` picks the Firebase project from the branch name**: `main` and `master`
   are production, everything else staging.
 - `__tests__/CiGithubWorkflow.test.js` pins all of this.
