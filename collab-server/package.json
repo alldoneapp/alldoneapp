@@ -1,0 +1,8 @@
+{
+  "name": "alldone-notes-collab-server",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "start": "node server.cjs", "test": "node --test storyRooms.test.cjs transport.test.cjs notesAuth.test.cjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "yjs": "13.6.32", "y-websocket": "1.3.17", "y-protocols": "1.0.6", "lib0": "0.2.114", "ws": "8.21.3" }
+}

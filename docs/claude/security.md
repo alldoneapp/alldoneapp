@@ -223,7 +223,7 @@ The client-side findings of the same audit:
   (`noteCollaborationProvider.js`; the room stays the bare note id, every socket, reconnects
   included, is opened with the current token, and the token is refreshed every 10 minutes so a
   long-lived socket reconnects with a current one). The collaboration server
-  (alldone-notes-collab-server) asks `notesCollabAccess` (`functions/Notes/notesCollabAccess.js`,
+  (`collab-server/`) asks `notesCollabAccess` (`functions/Notes/notesCollabAccess.js`,
   server to server, guarded by `NOTES_COLLAB_ACCESS_SECRET`) whether the user may read and write
   the note. It decides exactly like `storage.notes.rules`: member with access → read and write,
   member and no note document yet → read and write, non-member of a public project and a public

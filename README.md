@@ -399,10 +399,9 @@ To enable collaboration, you can use one of the following public signaling serve
 
 > ⚠️ These public servers may become unavailable. For long-term use, we recommend hosting your own.
 
-You can run your own signaling server. We provide a reference implementation here:  
-[Collaboration Server Repo](https://github.com/kwkrass/alldonecollabserver)
+You can run your own server. The one Alldone uses is in [`collab-server/`](collab-server/README.md).
 
-This implementation is designed for Google App Engine but can be adapted for other environments.  
+It runs on Google Cloud Run but can be adapted for other environments.  
 If using your own server, update the environment configurations accordingly.
 
 ---

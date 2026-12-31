@@ -82,6 +82,7 @@
             "<rootDir>/.claude/",
             "<rootDir>/functions/",
             "<rootDir>/cloudflare/",
+            "<rootDir>/collab-server/",
             "<rootDir>/__tests__/Firestore/firestoreRules.emulator.test.js",
             "__tests__/TwilioWhatsAppService.test.js",
             "__tests__/Chats/copyChatToOtherProject.test.js",

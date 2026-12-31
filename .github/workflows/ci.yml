@@ -189,6 +189,18 @@ jobs:
             - if: steps.scope.outputs.proceed == 'true'
               run: node ci/runFunctionsTests.js $BRANCH_ARGS
 
+    # The notes collaboration server has its own dependencies. Nothing here deploys it: a new
+    # revision drops every open note room (collab-server/README.md).
+    test-collab-server:
+        needs: changes
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: ./.github/actions/setup
+            - run: npm ci --prefix collab-server --ignore-scripts --no-audit --no-fund
+            - run: npm test --prefix collab-server
+
     # Real get/list/write decisions against the official emulator. Compiling the rules cannot
     # show a query the rules engine is unable to prove safe.
     test-firestore-rules:

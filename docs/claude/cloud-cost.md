@@ -26,7 +26,7 @@ or one gcloud command away. What was found, and what is now in place:
   staging functions deploy does NOT un-pause them.
 - **The notes collab server moved from App Engine Flexible (EUR 40/month) to Cloud Run on
   2026-09-02.** It is stock y-websocket 1.3.17 from
-  `gitlab.com/alldonegmbh/alldone-notes-collab-server` (a Dockerfile was added for the move),
+  `collab-server/` (its own GitLab repository until 2026-12-31),
   deployed as `alldone-notes-collab-server` in `europe-west1` with `--min-instances=1
 --max-instances=1 --session-affinity --concurrency=1000 --timeout=3600` — one instance is
   required, rooms live in memory. Request-based billing is right for it (idle min-instance plus
@@ -100,7 +100,7 @@ below is the serialized-JSON size of sampled entries, a proxy for billed bytes, 
   `markdownToYjs` used to log the full note text it converted.
   Errors, warnings, state-changing decisions (marked/reserved/executed), Gold and per-run
   summaries stay on `console.*`. Use `debugLog` for any new trace that runs per item on a poll.
-- **The real lever is the collab server** (separate repository): aggregate refusal logs (one line
+- **The real lever is the collab server** (`collab-server/`): aggregate refusal logs (one line
   per client per minute) and rate-limit refused clients, so a misbehaving client cannot write a
   log line per attempt again. A sampled `_Default` exclusion for those refusals is the fallback;
   it is not in place.
