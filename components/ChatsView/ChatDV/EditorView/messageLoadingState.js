@@ -24,6 +24,15 @@ export const getAssistantRunLastActivityTime = assistantRun => {
     return times.length ? Math.max(...times) : 0
 }
 
+const getLastSignOfLife = (message, messageTime) =>
+    Math.max(messageTime, getAssistantRunLastActivityTime(message.assistantRun))
+
+/** When a loading message becomes stale by itself, or null if it is not loading or never does. */
+export const getMessageLoadingExpiry = (message, messageTime) =>
+    !message?.isLoading || isAwaitingVmInteraction(message.assistantRun) || !messageTime
+        ? null
+        : getLastSignOfLife(message, messageTime) + ASSISTANT_LOADING_TIMEOUT_MS
+
 export const resolveEffectiveMessageLoading = (message, messageTime, now = Date.now()) => {
     if (!message?.isLoading) return false
 
@@ -34,7 +43,5 @@ export const resolveEffectiveMessageLoading = (message, messageTime, now = Date.
 
     // A spinner is stale when neither the comment nor its live run has changed for the timeout.
     if (!messageTime) return true
-    const lastSignOfLife = Math.max(messageTime, getAssistantRunLastActivityTime(message.assistantRun))
-    if (now - lastSignOfLife > ASSISTANT_LOADING_TIMEOUT_MS) return false
-    return true
+    return now - getLastSignOfLife(message, messageTime) <= ASSISTANT_LOADING_TIMEOUT_MS
 }

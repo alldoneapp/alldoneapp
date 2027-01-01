@@ -13,6 +13,9 @@ import { getAssistant } from '../../components/AdminPanel/Assistants/assistantsH
 import { watchComments } from '../../utils/backends/Chats/chatsComments'
 import { unwatch } from '../../utils/backends/firestore'
 import usePendingChatMessages from './usePendingChatMessages'
+import { keepUnchangedMessages } from './keepUnchangedMessages'
+
+const NO_MESSAGES = []
 
 const toMillis = value => {
     if (!value) return 0
@@ -66,7 +69,7 @@ const useGetMessages = (
     const scope = JSON.stringify([userId, projectId, objectId, chatType])
     const cacheScope = { userId, projectId, objectId, chatType, limit: toRender }
     const cached = useMemo(() => messageCache?.read(cacheScope) ?? null, [scope, messageCache, toRender])
-    const cachedState = { scope, messages: cached || [], loaded: cached !== null }
+    const cachedState = { scope, messages: cached || NO_MESSAGES, loaded: cached !== null }
     const [state, setState] = useState(cachedState)
     const currentState = state.scope === scope ? state : cachedState
     // The "the assistant spoke last, so keep it on" default belongs to OPENING a chat. The effect
@@ -107,6 +110,7 @@ const useGetMessages = (
                 sortedMessages.forEach(message => merged.set(message.id, message))
                 sortedMessages = [...merged.values()].sort(compareMessages).slice(-toRender)
             }
+            sortedMessages = keepUnchangedMessages(latestMessages, sortedMessages)
             latestMessages = sortedMessages
             if (messageCache && !metadata?.fromCache) messageCache.write(cacheScope, sortedMessages)
 
@@ -127,7 +131,11 @@ const useGetMessages = (
                 }
             }
             isFirstFetch = false
-            setState({ scope, messages: sortedMessages, loaded: true })
+            setState(previous =>
+                previous.scope === scope && previous.loaded && previous.messages === sortedMessages
+                    ? previous
+                    : { scope, messages: sortedMessages, loaded: true }
+            )
         }
 
         return () => {
@@ -136,11 +144,9 @@ const useGetMessages = (
         }
     }, [toRender, projectId, chatType, objectId, userId, messageCache, connectionState])
 
-    const messagesWithLoaded = usePendingChatMessages(currentState.messages, projectId, objectId, chatType).sort(
-        compareMessages
-    )
-    messagesWithLoaded.loaded = currentState.loaded
-    return messagesWithLoaded
+    const withPending = usePendingChatMessages(currentState.messages, projectId, objectId, chatType)
+    const { loaded } = currentState
+    return useMemo(() => Object.assign([...withPending].sort(compareMessages), { loaded }), [withPending, loaded])
 }
 
 export default useGetMessages

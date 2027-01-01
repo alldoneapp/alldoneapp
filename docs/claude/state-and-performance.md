@@ -129,6 +129,32 @@ day with only regular tasks shows no type group and no new filter line (the chip
 everything); when the last calendar/message task leaves the day a selected Regular is dropped with the
 group (`getVisibleTypeCount` in `TaskFiltersLine`).
 
+**Chat rows render only for themselves (AT-3457).** A chat used to render all its messages every
+second (the clock for "5 min ago" was state of `ChatBoard`) and again with every snapshot, several times
+a second while an answer streams. On a phone that was 26% load in a chat nobody touched and 10 fps
+during an answer. Now:
+
+- `useGetMessages` returns the same object for a message that did not change and the same list when none
+  did (`keepUnchangedMessages`, `usePendingChatMessages`). Do not spread messages on their way to a row.
+- `MessageItem` is memoized. Every prop must stay identical while nothing changed: most hosts pass
+  `chat` and `members` as new objects, so `ChatBoard` runs them through `useStableValue`, and only
+  `id`, `type` and `isAssistantEnabled` of the chat go down. Whatever a row shows besides its props it
+  must **subscribe** to; the old tick hid missing subscriptions (author name and photo in
+  `useGetUserPresentationData`, the swipe being enabled, the five-minute end of a dead loading state,
+  which is now a timer in `useLoadingExpiry`).
+- Time goes through `useServerClock` and `MessageTime`, which renders when its text changes. Never put a
+  ticking value into the state of a list.
+- `MessageItemBody` keeps the elements of unchanged lines (`keepLine`). Anything new a line's look
+  depends on must be part of its key. Lines with mentions or special tags always render, because those
+  look names up in the store while rendering.
+- Assistant Mode passes its message bodies only `{ id, type }` of the chat document, which changes with
+  every screen the assistant is shown (`annaScreenContext`) and with every message.
+- The screen scan (`AnnaWorkspaceHighlight`, every 750 ms, 30 to 40 ms on a phone with a long list)
+  waits while the user scrolls the workspace, for three seconds at most.
+
+Pinned by `keepUnchangedMessages.test.js`, `MessageItemRenders.test.js`, `MessageTime.test.js`,
+`MessageItemBody.test.js`, `useGetUserPresentationData.test.js` and `AnnaWorkspaceHighlight.test.js`.
+
 ## Memory footprint on phones (2026-12-13)
 
 A backgrounded phone tab is discarded by the OS under memory pressure, and the next visit is a cold

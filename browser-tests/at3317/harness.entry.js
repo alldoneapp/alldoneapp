@@ -35,6 +35,7 @@ if (params.get('shell') === '1') {
 }
 
 import store from '../../redux/store'
+import { createServerClock } from '../../hooks/Chats/useServerClock'
 import { initFirebase } from '../../utils/backends/firestore'
 import URLTrigger from '../../URLSystem/URLTrigger'
 import { setColorModePreference } from '../../Themes/colorMode'
@@ -57,6 +58,8 @@ import { MESSAGES, PROJECT_ID } from './cards'
 import regular from '../../assets/fonts/Roboto-Regular.ttf'
 import medium from '../../assets/fonts/Roboto-Medium.ttf'
 import icons from '../../assets/fonts/alldone.ttf'
+
+const serverClock = createServerClock(Date.now())
 
 const DARK = params.has('dark')
 setColorModePreference(DARK ? 'dark' : 'light')
@@ -144,7 +147,7 @@ function ChatView() {
                             chat={chat}
                             projectId={PROJECT_ID}
                             message={message}
-                            serverTime={now}
+                            serverClock={serverClock}
                             chatTitle={chat.title}
                             members={[]}
                             objectType={TYPE === 'topics' ? 'chats' : TYPE}

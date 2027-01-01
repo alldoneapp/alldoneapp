@@ -34,19 +34,20 @@ export default function MessageItemContent({
     canArchiveLinkedEmail,
     bodyContainerStyle,
     onAccent,
+    onEditToggle,
 }) {
     const dispatch = useDispatch()
-    const activeChatMessageId = useSelector(state => state.activeChatMessageId)
+    const isActive = useSelector(state => state.activeChatMessageId === messageId)
 
     const closeEditMode = () => {
         dismissibleRef.current.closeModal()
     }
 
     useEffect(() => {
-        if (dismissibleRef.current.modalIsVisible() && activeChatMessageId !== messageId) {
+        if (dismissibleRef.current.modalIsVisible() && !isActive) {
             closeEditMode()
         }
-    }, [activeChatMessageId])
+    }, [isActive])
 
     return (
         <DismissibleItem
@@ -108,8 +109,9 @@ export default function MessageItemContent({
                 console.log('[ChatEditDebug] message edit modal toggled', {
                     messageId,
                     visible: visable,
-                    activeChatMessageId,
+                    isActive,
                 })
+                onEditToggle?.(visable)
                 if (!visable) dispatch(setActiveChatMessageId(''))
             }}
         />

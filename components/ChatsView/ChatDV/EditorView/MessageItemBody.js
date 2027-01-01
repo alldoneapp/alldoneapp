@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Platform, ScrollView, StyleSheet, View, ActivityIndicator, Text, TouchableOpacity } from 'react-native'
 
 import global, { colors } from '../../../styles/global'
@@ -142,6 +142,23 @@ export default function MessageItemBody({
     const getLinkCounter = () => {
         linkCounter++
         return linkCounter
+    }
+
+    // A streamed answer grows at its end while everything above stays as it is. A line that has not changed
+    // returns the element of the last render, which React then skips: without this every new word rendered
+    // the whole answer again (AT-3457). `linkCounter` runs through all lines, so it is part of the match.
+    const renderedLines = useRef(new Map())
+    const lastLines = renderedLines.current
+    const lines = (renderedLines.current = new Map())
+    const keepLine = (position, content, render) => {
+        // Mentions and special tags look up current names while they render, so they always do.
+        if (content.includes('@') || containsBlockOrSpecialElements(content)) return render()
+        const key = JSON.stringify([content, linkCounter, projectId, onAccent])
+        const last = lastLines.get(position)
+        const line = last?.key === key ? last : { key, element: render(), linkCounter }
+        linkCounter = line.linkCounter
+        lines.set(position, line)
+        return line.element
     }
 
     // Render inline formatted text segments with link/tag parsing
@@ -312,24 +329,24 @@ export default function MessageItemBody({
         )
     }
 
-    const renderTextContent = (text, firstItem, lastItem) => {
+    const renderTextContent = (text, index, lastItem) => {
         const textData = divideCodeText(text)
 
         return textData.map((data, subIndex) => {
-            const firstItemInsideItem = firstItem && subIndex === 0
+            const firstItemInsideItem = index === 0 && subIndex === 0
             const lastItemInsideItem = lastItem && subIndex === textData.length - 1
             if (data.type === 'code') {
-                return (
+                return keepLine(`${index}-${subIndex}`, JSON.stringify([data.text, lastItemInsideItem]), () => (
                     <CodeText
                         key={`text-${subIndex}`}
                         lastItem={lastItemInsideItem}
                         text={data.text}
                         {...blockColors}
                     />
-                )
+                ))
             } else {
                 const processedLines = parseMarkdownLines(data.text)
-                return processedLines.map((line, lineIndex) => {
+                const renderLine = (line, lineIndex) => {
                     const isLastLine = lastItemInsideItem && lineIndex === processedLines.length - 1
                     const marginStyle = !isLastLine ? { marginBottom: 4 } : null
 
@@ -432,7 +449,18 @@ export default function MessageItemBody({
                             />
                         )
                     }
-                })
+                }
+                return processedLines.map((line, lineIndex) =>
+                    keepLine(
+                        `${index}-${subIndex}-${lineIndex}`,
+                        JSON.stringify([
+                            line,
+                            lastItemInsideItem && lineIndex === processedLines.length - 1,
+                            hasContentBeforeLine(processedLines, lineIndex, !firstItemInsideItem),
+                        ]),
+                        () => renderLine(line, lineIndex)
+                    )
+                )
             }
         })
     }
@@ -479,7 +507,6 @@ export default function MessageItemBody({
             ) : (
                 <>
                     {processedContent.map((contentPart, index) => {
-                        const firstItem = index === 0
                         const lastItem = index === processedContent.length - 1
                         const { type, text } = contentPart
 
@@ -494,7 +521,7 @@ export default function MessageItemBody({
                                 />
                             )
                         } else {
-                            return renderTextContent(text, firstItem, lastItem)
+                            return renderTextContent(text, index, lastItem)
                         }
                     })}
                     {!!emailFollowUpReminder && <EmailFollowUpReminderLink comment={{ emailFollowUpReminder }} />}

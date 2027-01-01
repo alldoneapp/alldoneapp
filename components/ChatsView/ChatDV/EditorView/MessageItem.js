@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Animated, StyleSheet } from 'react-native'
 import Swipeable from 'react-native-gesture-handler/Swipeable'
 import { useDispatch, useSelector } from 'react-redux'
@@ -10,29 +10,34 @@ import SwipeAreasContainer from '../../../TaskListView/SwipeAreasContainer'
 import MessageItemContent from './MessageItemContent'
 import MessageItemHeader from './MessageItemHeader'
 import useGetUserPresentationData from '../../../ContactsView/Utils/useGetUserPresentationData'
-import { getTimestampInMilliseconds } from '../../Utils/ChatHelper'
+import { getTimestampInMilliseconds } from '../../Utils/messageTimestamps'
 import SharedHelper from '../../../../utils/SharedHelper'
 import { resolveEffectiveMessageLoading } from './messageLoadingState'
 import useSwipeCloseGuard from '../../../../hooks/useSwipeCloseGuard'
-import { isOwnSentEmailComment } from '../linkedEmailActions'
+import { getLinkedEmailFromMessage, isOwnSentEmailComment } from '../linkedEmailActions'
 import MessageSendStatus from './MessageSendStatus'
 import { getChatBubbleStyle, isChatBubbleWorking, isOwnChatMessage } from './chatMessageBubble'
 import { useForeignMessageProject } from './messageProject'
+import useLoadingExpiry from './useLoadingExpiry'
 
 export const QUEUED_CONTENT_STYLE = { opacity: 0.6 }
 // Inside a bubble the text starts at the bubble's inset, not under the name (as in Assistant Mode).
 const BUBBLE_BODY_STYLE = { marginLeft: 0 }
 
-export default function MessageItem({
+/**
+ * Memoized: a chat shows a hundred of these, and a streamed answer changes one of them several times a
+ * second. Every prop has to stay the same object while nothing changed, and whatever a row reads besides
+ * its props it must subscribe to (AT-3457).
+ */
+function MessageItem({
     chat,
     projectId,
     message,
-    serverTime,
+    serverClock,
     chatTitle,
     members,
     objectType,
     highlight,
-    linkedEmail,
     linkedEmailNew,
     linkedEmailArchiving,
     linkedEmailArchived,
@@ -40,11 +45,10 @@ export default function MessageItem({
     setAmountOfNewCommentsToHighligth,
 }) {
     const dispatch = useDispatch()
-    const userIsAnonymous = useSelector(state => state.loggedUser.isAnonymous)
-    const loggedUser = useSelector(state => state.loggedUser)
+    const loggedUserId = useSelector(state => state.loggedUser.uid)
     // Members can quote/edit messages; shared-resource viewers (anonymous + logged-in non-members)
     // see messages read-only.
-    const accessGranted = SharedHelper.accessGranted(loggedUser, projectId)
+    const accessGranted = useSelector(state => !!SharedHelper.accessGranted(state.loggedUser, projectId))
     // AT-2449 — Swipeable can deliver its close callbacks the wrong way round
     // and leave the message permanently uneditable. See the hook.
     const { blockOpen, ...swipeCloseGuard } = useSwipeCloseGuard()
@@ -53,8 +57,12 @@ export default function MessageItem({
     const dismissibleRef = useRef(null)
     const editOpenTimeoutRef = useRef(null)
     const creatorData = useGetUserPresentationData(message.creatorId, { fromAssistant: message.fromAssistant })
-    const showFloatPopup = useSelector(state => state.showFloatPopup)
-    const activeChatMessageId = useSelector(state => state.activeChatMessageId)
+    const editing = useSelector(state => !!message.id && state.activeChatMessageId === message.id)
+    const [editorOpen, setEditorOpen] = useState(false)
+    const linkedEmail = useMemo(
+        () => getLinkedEmailFromMessage(message, { projectId, chatId: chat.id }),
+        [message, projectId, chat.id]
+    )
 
     const enableEditMode = () => {
         const hasDismissibleRef = !!dismissibleRef.current
@@ -63,9 +71,6 @@ export default function MessageItem({
         console.log('[ChatEditDebug] enableEditMode called', {
             messageId: message.id,
             blockOpen,
-            userIsAnonymous,
-            showFloatPopup,
-            activeChatMessageId,
             hasDismissibleRef,
             modalVisibleBefore,
         })
@@ -126,6 +131,7 @@ export default function MessageItem({
 
     // Expire stale running spinners, but never hide a plan, question, or approval
     // while the VM job is deliberately waiting for the user.
+    useLoadingExpiry([message])
     const effectiveIsLoading = resolveEffectiveMessageLoading(
         message,
         getTimestampInMilliseconds(message.lastChangeDate)
@@ -138,8 +144,7 @@ export default function MessageItem({
     // on the right, everyone else's on the left. A live Thinking card or a VM approval keeps the
     // bubble width without a bubble around it; while the message is open in the edit composer the
     // row keeps its full width.
-    const own = isOwnChatMessage(message, loggedUser.uid)
-    const editing = !!activeChatMessageId && activeChatMessageId === message.id
+    const own = isOwnChatMessage(message, loggedUserId)
     // While editing there is no bubble, so nothing sits on the strong blue.
     const onAccent = own && !editing
     // AT-3395: a message about another project than this chat's is tinted in that project's colour.
@@ -170,7 +175,7 @@ export default function MessageItem({
                 useNativeAnimations={false}
                 ref={itemSwipe}
                 leftThreshold={80}
-                enabled={accessGranted && dismissibleRef.current && !dismissibleRef.current.modalIsVisible()}
+                enabled={accessGranted && !editorOpen}
                 renderLeftActions={renderLeftSwipe}
                 onSwipeableLeftWillOpen={onLeftSwipe}
                 overshootLeft={false}
@@ -202,7 +207,7 @@ export default function MessageItem({
                             <MessageItemHeader
                                 projectId={projectId}
                                 message={message}
-                                serverTime={serverTime}
+                                serverClock={serverClock}
                                 creatorData={creatorData}
                                 highlight={highlight}
                                 onEditPress={enableEditMode}
@@ -231,6 +236,7 @@ export default function MessageItem({
                                 messageId={message.id}
                                 creatorId={message.creatorId}
                                 dismissibleRef={dismissibleRef}
+                                onEditToggle={setEditorOpen}
                                 creatorData={creatorData}
                                 objectType={objectType}
                                 setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
@@ -265,3 +271,5 @@ const localStyles = StyleSheet.create({
         marginBottom: 8,
     },
 })
+
+export default memo(MessageItem)

@@ -32,7 +32,9 @@ jest.mock('../../../Feeds/Utils/HelperFunctions', () => ({
             .trim()
             .split(/\s+/)
             .filter(Boolean)
-            .map(value => ({ type: 'text', text: value })),
+            .map(value =>
+                value.startsWith('https://link') ? { type: 'url', link: value } : { type: 'text', text: value }
+            ),
     TEXT_ELEMENT: 'text',
     HASH_ELEMENT: 'hash',
     URL_ELEMENT: 'url',
@@ -398,5 +400,38 @@ describe('MessageItemBody tool cards (AT-3209)', () => {
         ])('draws nothing for %s', (_, props) => {
             expect(cardsOf(comment(props))).toHaveLength(0)
         })
+    })
+})
+
+// AT-3457: a streamed answer renders several times a second. Lines that did not change must keep their
+// elements (React skips those), while links stay numbered through the whole message.
+describe('MessageItemBody while an answer grows', () => {
+    const body = commentText => <MessageItemBody projectId="project-1" commentText={commentText} chat={{ id: 'c' }} />
+    const lineOf = (tree, text) =>
+        tree.root.findAll(node => node.type === Text && node.props.children?.includes?.(text))[0]?.props
+    const links = tree => tree.root.findAllByType('LinkTag').map(({ props }) => `${props.link} ${props.text}`)
+
+    it('keeps the lines above and renders the changed one', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(body('Erste\nZweite'))
+        })
+        const first = lineOf(tree, 'Erste')
+        act(() => tree.update(body('Erste\nZweite waechst\nDritte')))
+        expect(first).toBeTruthy()
+        expect(lineOf(tree, 'Erste')).toBe(first)
+        expect(lineOf(tree, 'waechst')).toBeTruthy()
+        expect(lineOf(tree, 'Dritte')).toBeTruthy()
+    })
+
+    it('keeps the links numbered when lines are kept and when one comes in above', () => {
+        let tree
+        act(() => {
+            tree = renderer.create(body('https://link/a\nText\nhttps://link/b'))
+        })
+        act(() => tree.update(body('https://link/a\nText\nhttps://link/b\nhttps://link/c')))
+        expect(links(tree)).toEqual(['https://link/a Link 1', 'https://link/b Link 2', 'https://link/c Link 3'])
+        act(() => tree.update(body('https://link/a https://link/x\nText\nhttps://link/b')))
+        expect(links(tree)).toEqual(['https://link/a Link 1', 'https://link/x Link 2', 'https://link/b Link 3'])
     })
 })

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { isEqual } from 'lodash'
 import { getDb, runHttpsCallableFunction } from '../../utils/backends/firestore'
 import { subscribePageVisible } from '../../utils/appResume'
 import { isBrowserOffline } from '../../utils/connectionState'
@@ -412,13 +413,16 @@ export default function useAnnaConversation(
                         id: activeReference.chatId,
                         assistantId: chat.assistantId || activeReference.assistantId,
                     }
-                    setState(previous => ({
-                        ...previous,
-                        loading: false,
-                        error: '',
-                        conversation,
-                        threads: mergeThreads(previous.threads, [threadReference(activeReference, chat.created)]),
-                    }))
+                    setState(previous => {
+                        const threads = mergeThreads(previous.threads, [threadReference(activeReference, chat.created)])
+                        // `includeMetadataChanges` reports every write twice, the second time unchanged.
+                        return !previous.loading &&
+                            !previous.error &&
+                            isEqual(previous.conversation, conversation) &&
+                            isEqual(previous.threads, threads)
+                            ? previous
+                            : { ...previous, loading: false, error: '', conversation, threads }
+                    })
                 },
                 error => {
                     if (

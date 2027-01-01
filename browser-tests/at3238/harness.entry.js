@@ -20,6 +20,7 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 
 import store from '../../redux/store'
+import { createServerClock } from '../../hooks/Chats/useServerClock'
 import { initFirebase } from '../../utils/backends/firestore'
 import { setColorModePreference } from '../../Themes/colorMode'
 import { setLanguage, translate } from '../../i18n/TranslationService'
@@ -40,6 +41,8 @@ import medium from '../../assets/fonts/Roboto-Medium.ttf'
 import bold from '../../assets/fonts/Roboto-Bold.ttf'
 import italic from '../../assets/fonts/Roboto-Italic.ttf'
 import icons from '../../assets/fonts/alldone.ttf'
+
+const serverClock = createServerClock(Date.now())
 
 const params = new URLSearchParams(window.location.search)
 const scene = params.get('scene') || 'anna'
@@ -260,7 +263,7 @@ function Chat() {
                             chat={{ id: 'task-1', title: 'Demo task', type: 'tasks', members: [UID] }}
                             projectId={PROJECT_ID}
                             message={message}
-                            serverTime={now}
+                            serverClock={serverClock}
                             chatTitle="Demo task"
                             members={[]}
                             objectType="tasks"

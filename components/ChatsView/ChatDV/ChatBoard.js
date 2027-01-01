@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
 
@@ -32,7 +32,6 @@ import URLsGoals, { URL_GOAL_DETAILS_CHAT } from '../../../URLSystem/Goals/URLsG
 import URLsNotes, { URL_NOTE_DETAILS_CHAT } from '../../../URLSystem/Notes/URLsNotes'
 import { getTimestampInMilliseconds, LIMIT_SHOW_EARLIER } from '../Utils/ChatHelper'
 import ShowMoreButton from '../../UIControls/ShowMoreButton'
-import Backend from '../../../utils/BackendBridge'
 import SharedHelper from '../../../utils/SharedHelper'
 import URLsSkills, { URL_SKILL_DETAILS_CHAT } from '../../../URLSystem/Skills/URLsSkills'
 import PagesAmountSubscriptionContainer from './PagesAmountSubscriptionContainer'
@@ -58,6 +57,9 @@ import { translate } from '../../../i18n/TranslationService'
 import useNewEmailCommentIds from './useNewEmailCommentIds'
 import { useAssistantLinePendingSendForChat } from '../../MyDayView/AssistantLine/assistantLinePendingSend'
 import useLoadingMore from '../../../hooks/useLoadingMore'
+import useStableValue from '../../../hooks/useStableValue'
+import useServerClock from '../../../hooks/Chats/useServerClock'
+import useLoadingExpiry from './EditorView/useLoadingExpiry'
 import MessagesSkeleton from './MessagesSkeleton'
 import { resolveGhostRowCount } from '../../UIComponents/Ghosts/ghostRowCount'
 import shouldAutoFocusChatInput from '../Utils/shouldAutoFocusChatInput'
@@ -106,11 +108,21 @@ export default function ChatBoard({
     const [amountOfNewCommentsToHighligth, setAmountOfNewCommentsToHighligth] = useState(0)
     const [page, setPage] = useState(1)
     const [toRender, setToRender] = useState(LIMIT_SHOW_EARLIER)
-    const [serverTime, setServerTime] = useState(null)
+    const serverClock = useServerClock()
+    // The rows are memoized (MessageItem), while most hosts build these two anew on every render.
+    const messageChat = useStableValue({ id: chat.id, type: chat.type, isAssistantEnabled: chat.isAssistantEnabled })
+    const messageMembers = useStableValue(members)
+    // `getAssistant` below looks authors up in these without subscribing.
+    useSelector(state => state.projectAssistants)
+    useSelector(state => state.globalAssistants)
     const [waitingForBotAnswer, setWaitingForBotAnswer] = useState(false)
     const [archivingAllEmails, setArchivingAllEmails] = useState(false)
     // Shared with the chat list's unread previews (AT-2256) so both archive the same way.
     const { archivingEmailKeys, archivedEmailKeys, archiveLinkedEmails } = useLinkedEmailArchive()
+    // The same function for every render, calling the newest one.
+    const archiveLinkedEmailsRef = useRef(archiveLinkedEmails)
+    archiveLinkedEmailsRef.current = archiveLinkedEmails
+    const archiveEmails = useCallback((...args) => archiveLinkedEmailsRef.current(...args), [])
     const scrollViewRef = useRef()
     const assistantMessageIdsAtWaitStartRef = useRef(new Set())
     const isFullscreenRef = useRef(isFullscreen)
@@ -135,12 +147,13 @@ export default function ChatBoard({
     setFullscreenRef.current = setFullscreen
 
     const messages = useGetMessages(true, true, projectId, chat.id, chat.type, toRender)
+    useLoadingExpiry(messages)
     const pendingLineSend = useAssistantLinePendingSendForChat(projectId, chat.id)
     // AT-2382 - the "a page arrived" edge for the ghosts. Note this canNOT be `messages`
-    // itself: `useGetMessages` returns `[...state.messages]`, a brand-new array on EVERY
-    // render, so keying on its identity would retire the ghosts on the very next render and
-    // flash them for a single frame. "show earlier" prepends older comments, so the oldest
-    // id is what actually moves when the page lands; the length covers the rest.
+    // itself: it is a new array whenever any message changes (a streamed answer, a send), so
+    // keying on its identity would retire the ghosts before the page is there. "show earlier"
+    // prepends older comments, so the oldest id is what actually moves when the page lands; the
+    // length covers the rest.
     const olderMessagesSignal = `${messages.length}:${messages[0]?.id || ''}`
     const [loadingMoreMessages, startLoadingMoreMessages] = useLoadingMore(olderMessagesSignal)
     const newEmailCommentIds = useNewEmailCommentIds(`${projectId}:${chat.id}`, chatNotifications)
@@ -515,19 +528,6 @@ export default function ChatBoard({
     }, [isAnonymous, chat.id, projectId, chat.type])
 
     useEffect(() => {
-        let interval
-        Backend.getFirebaseTimestampDirectly().then(serverDate => {
-            setServerTime(serverDate)
-            interval = setInterval(async () => {
-                setServerTime(state => state + 1000)
-            }, 1000)
-        })
-        return () => {
-            if (interval) clearInterval(interval)
-        }
-    }, [])
-
-    useEffect(() => {
         return () => {
             dispatch(setActiveChatMessageId(''))
             dispatch(setAssistantEnabled(false))
@@ -631,21 +631,20 @@ export default function ChatBoard({
                                     />
                                 )}
                                 <MessageItem
-                                    chat={chat}
+                                    chat={messageChat}
                                     projectId={projectId}
                                     message={message}
-                                    serverTime={serverTime}
+                                    serverClock={serverClock}
                                     chatTitle={chatTitle}
-                                    members={members}
+                                    members={messageMembers}
                                     objectType={objectType}
                                     highlight={highlight && !linkedEmailNew}
-                                    linkedEmail={linkedEmail}
                                     linkedEmailNew={linkedEmailNew}
                                     linkedEmailArchiving={
                                         archivingAllEmails || archivingEmailKeys.includes(linkedEmail?.key)
                                     }
                                     linkedEmailArchived={archivedEmailKeys.includes(linkedEmail?.key)}
-                                    onArchiveLinkedEmail={archiveLinkedEmails}
+                                    onArchiveLinkedEmail={archiveEmails}
                                     setAmountOfNewCommentsToHighligth={setAmountOfNewCommentsToHighligth}
                                 />
                             </React.Fragment>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { commentOutbox, subscribeCommentOutbox } from '../../utils/backends/Chats/commentOutbox'
 
@@ -50,23 +50,27 @@ export default function usePendingChatMessages(messages, projectId, objectId, ob
         })
     }, [scope, savedKey, entries])
 
-    const pendingById = new Map(entries.map(entry => [entry.id, entry]))
-    return [
-        ...messages.map(message => ({
-            ...message,
-            pendingSend: pendingById.get(message.id)?.status !== 'sent' ? pendingById.get(message.id) : undefined,
-        })),
-        ...entries
-            .filter(entry => !savedIds.has(entry.id))
-            .map(entry => ({
-                id: entry.id,
-                creatorId: entry.userId,
-                commentText: entry.comment,
-                created: entry.created,
-                lastChangeDate: entry.created,
-                fromAssistant: false,
-                commentType: entry.commentType,
-                pendingSend: entry.status !== 'sent' ? entry : undefined,
-            })),
-    ]
+    // Messages with nothing pending keep their object, and the list its identity, between renders:
+    // the chat's rows are memoized on them (AT-3457).
+    return useMemo(() => {
+        const pendingById = new Map(entries.filter(entry => entry.status !== 'sent').map(entry => [entry.id, entry]))
+        const saved = new Set(messages.map(message => message.id))
+        return [
+            ...messages.map(message =>
+                pendingById.has(message.id) ? { ...message, pendingSend: pendingById.get(message.id) } : message
+            ),
+            ...entries
+                .filter(entry => !saved.has(entry.id))
+                .map(entry => ({
+                    id: entry.id,
+                    creatorId: entry.userId,
+                    commentText: entry.comment,
+                    created: entry.created,
+                    lastChangeDate: entry.created,
+                    fromAssistant: false,
+                    commentType: entry.commentType,
+                    pendingSend: entry.status !== 'sent' ? entry : undefined,
+                })),
+        ]
+    }, [messages, entries])
 }

@@ -9,20 +9,20 @@ import renderer from 'react-test-renderer'
 import MessageItemHeader from './MessageItemHeader'
 import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import MessageSendStatus from './MessageSendStatus'
+import { createServerClock } from '../../../../hooks/Chats/useServerClock'
 
 jest.mock('../../../../i18n/TranslationService', () => ({
     translate: (value, params = {}) =>
         value === 'Actor via MCP client' ? `${params.name} (via ${params.client})` : value,
 }))
 
+jest.mock('../../../../utils/BackendBridge', () => ({}))
+
 jest.mock('react-redux', () => ({
     useDispatch: () => jest.fn(),
 }))
 
-jest.mock('../../Utils/ChatHelper', () => ({
-    getTimestampInMilliseconds: value => value,
-    parseLastEdited: () => 'now',
-}))
+jest.mock('../../Utils/ChatHelper', () => ({ parseLastEdited: () => 'now' }))
 
 jest.mock('../../../ContactsView/Utils/ContactsHelper', () => ({
     navigateToUserProfile: jest.fn(),
@@ -48,7 +48,7 @@ describe('MessageItemHeader', () => {
             creatorId: 'user-1',
             lastChangeDate: 1,
         },
-        serverTime: 1,
+        serverClock: createServerClock(1),
         creatorData: {
             photoURL: { uri: 'avatar.png' },
             displayName: 'Ada',

@@ -42,7 +42,6 @@ jest.mock('../../../../redux/actions', () => ({
 }))
 jest.mock('../../../../utils/SharedHelper', () => ({ accessGranted: () => true }))
 jest.mock('../../../ContactsView/Utils/useGetUserPresentationData', () => () => mockCreator)
-jest.mock('../../Utils/ChatHelper', () => ({ getTimestampInMilliseconds: value => value }))
 jest.mock('./messageLoadingState', () => ({
     ...jest.requireActual('./messageLoadingState'),
     resolveEffectiveMessageLoading: () => mockLoading,
@@ -65,7 +64,6 @@ const renderMessage = message => {
                     lastChangeDate: 1,
                     ...message,
                 }}
-                serverTime={1}
                 objectType="tasks"
             />
         )

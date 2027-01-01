@@ -4,6 +4,12 @@ import { getDb } from '../../utils/backends/firestore'
 import { translate } from '../../i18n/TranslationService'
 import { createHighlightTargetRegistry, resolveHighlightRects } from './annaHighlightTargets'
 
+// A scan walks every text of the workspace, which costs a phone two or three frames. While the user
+// scrolls it would only publish screens that are already gone, so it waits for the scrolling to rest,
+// but never longer than MAX_POSTPONED_SCANS ticks (AT-3457).
+const SCROLL_REST_MS = 300
+const MAX_POSTPONED_SCANS = 4
+
 export default function AnnaWorkspaceHighlight({
     rootRef,
     active,
@@ -39,9 +45,20 @@ export default function AnnaWorkspaceHighlight({
         const session = `${Date.now()}-${Math.random().toString(36).slice(2)}`
         let revision = 0
         let inventoryKey = ''
+        let scrolledAt = 0
+        let postponed = 0
+        const noticeScroll = ({ target }) => {
+            if (rootRef.current?.contains(target)) scrolledAt = Date.now()
+        }
+        window.addEventListener('scroll', noticeScroll, true)
         const tick = async () => {
             if (stopped || publishing) return
             const visible = active && !document.hidden
+            if (visible && Date.now() - scrolledAt < SCROLL_REST_MS && postponed < MAX_POSTPONED_SCANS) {
+                postponed++
+                return
+            }
+            postponed = 0
             const { targets, references } = visible ? collect(rootRef.current) : { targets: [], references: new Map() }
             const path = window.location.pathname
             const key = JSON.stringify({ path, targets, visible })
@@ -70,6 +87,7 @@ export default function AnnaWorkspaceHighlight({
         return () => {
             stopped = true
             clearInterval(timer)
+            window.removeEventListener('scroll', noticeScroll, true)
             current.current = { snapshot: null, references: new Map() }
         }
     }, [docPath, active, routeId])
