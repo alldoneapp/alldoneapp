@@ -191,16 +191,24 @@ const CATEGORY_KEYWORDS = {
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-const KEYWORD_MATCHERS = Object.entries(CATEGORY_KEYWORDS).map(([category, words]) => ({
-    category,
-    matchers: words
-        .slice()
-        .sort((a, b) => b.length - a.length)
-        .map(word => ({
-            word,
-            regex: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(word)}($|[^\\p{L}\\p{N}])`, 'iu'),
-        })),
-}))
+let keywordMatchers = null
+
+// Built for the first meeting, not when the app loads: compiling these takes a phone about 30 ms.
+const getKeywordMatchers = () => {
+    if (!keywordMatchers) {
+        keywordMatchers = Object.entries(CATEGORY_KEYWORDS).map(([category, words]) => ({
+            category,
+            matchers: words
+                .slice()
+                .sort((a, b) => b.length - a.length)
+                .map(word => ({
+                    word,
+                    regex: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(word)}($|[^\\p{L}\\p{N}])`, 'iu'),
+                })),
+        }))
+    }
+    return keywordMatchers
+}
 
 /**
  * "Jour fixe 24.11. – Team" → "jour fixe team". Digits, dates and punctuation are dropped so the
@@ -227,7 +235,7 @@ const containsWord = (phrase, word) =>
 
 const findKeywordMatches = text => {
     const matches = []
-    KEYWORD_MATCHERS.forEach(({ category, matchers }) => {
+    getKeywordMatchers().forEach(({ category, matchers }) => {
         const hit = matchers.find(({ regex }) => regex.test(text))
         if (hit) matches.push({ category, word: hit.word })
     })

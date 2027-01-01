@@ -26,6 +26,12 @@ const load = () => {
     return mod
 }
 
+// The rules are added to the element's sheet, so its text stays empty. Spaces as in the source.
+const dynamicCss = () =>
+    Array.from(document.getElementById('alldone-color-mode-alpha').sheet.cssRules)
+        .map(rule => rule.cssText.replace(/\s*([{}:;])\s*/g, '$1').replace(/;?}/g, ';}'))
+        .join('')
+
 describe('colorMode', () => {
     beforeEach(() => {
         window.localStorage.clear()
@@ -91,7 +97,7 @@ describe('colorMode', () => {
         const alpha = cm.alphaColor(cm.themed.Text03, 0.5)
         expect(alpha).toBe('var(--ad-Text03-a500)')
         expect(cm.resolveColor(alpha, 'light')).toBe('rgba(138,148,166,0.5)')
-        expect(document.getElementById('alldone-color-mode-alpha').textContent).toContain('--ad-Text03-a500')
+        expect(dynamicCss()).toContain('--ad-Text03-a500')
 
         const adaptive = cm.adaptiveColor('#ffe6c7')
         expect(adaptive).toBe('var(--ad-hl-FFE6C7)')
@@ -218,7 +224,7 @@ describe('page palette scope', () => {
             // Alpha variants and modeColor pairs follow the same scope.
             const alpha = mod.alphaColor(mod.themed.Text03, 0.3)
             const pair = mod.modeColor('#ABCDEF', '#123456')
-            const dynamic = document.getElementById('alldone-color-mode-alpha').textContent
+            const dynamic = dynamicCss()
             expect(dynamic).toContain(`[data-ad-page-palette]{${alpha.slice(4, -1)}:rgba(134,146,167,0.3);}`)
             expect(dynamic).toContain(`[data-ad-page-palette]{${pair.slice(4, -1)}:#123456;}`)
         })
@@ -232,7 +238,7 @@ describe('modeColor', () => {
         expect(value).toMatch(/^var\(--ad-mc-\d+\)$/)
         expect(modeColor('#FFFFFF', 'transparent')).toBe(value)
         const name = value.slice(4, -1)
-        const css = document.getElementById('alldone-color-mode-alpha').textContent
+        const css = dynamicCss()
         expect(css).toContain(`:root{${name}:#FFFFFF;}`)
         expect(css).toContain(`:root[data-theme="dark"]{${name}:transparent;}`)
         expect(css).toContain(`[data-ad-popup]{${name}:#FFFFFF;}`)
@@ -258,5 +264,21 @@ describe('structure colors on a dark surface', () => {
             expect(contrastRatio(line, card)).toBeLessThan(2.1)
         })
         expect(contrastRatio('#FFFFFF', '#000000')).toBeCloseTo(21, 5)
+    })
+})
+
+describe('color variants while the app starts (AT-3457)', () => {
+    it('adds rules instead of text, so the browser does not read all variants again each time', () => {
+        jest.isolateModules(() => {
+            document.getElementById('alldone-color-mode-alpha')?.remove()
+            const { alphaColor, themed } = require('./colorMode')
+            alphaColor(themed.Text03, 0.111)
+            const element = document.getElementById('alldone-color-mode-alpha')
+            const before = element.sheet.cssRules.length
+            alphaColor(themed.Text03, 0.112)
+            alphaColor(themed.Text03, 0.112)
+            expect(element.sheet.cssRules).toHaveLength(before + 4)
+            expect(element.childNodes).toHaveLength(0)
+        })
     })
 })

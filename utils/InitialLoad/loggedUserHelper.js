@@ -35,6 +35,7 @@ import {
 } from '../../redux/actions'
 import { getProgressLoadingMessage } from '../FunnyLoadingMessages'
 import { isBrowserOffline } from '../connectionState'
+import { getPendingOptimisticUid } from '../optimisticSession'
 import { getDateFormatFromCurrentLocation } from '../Geolocation/GeolocationHelper'
 import { getDeviceLanguage } from '../../i18n/TranslationService'
 import {
@@ -428,11 +429,12 @@ async function loadInitialData() {
     if (routeProjectId) bootCriticalLoads.push(ensureProjectDataLoaded(routeProjectId))
     if (defaultAssistantProjectId && defaultAssistantProjectId !== routeProjectId) {
         const defaultAssistantLoad = ensureProjectDataLoaded(defaultAssistantProjectId, PROJECT_DATA_ASSISTANTS)
-        bootCriticalLoads.push(
-            routeProjectId
-                ? defaultAssistantLoad
-                : waitWithinBudget(defaultAssistantLoad, DEFAULT_ASSISTANT_BOOT_BUDGET_MS)
-        )
+        if (routeProjectId) {
+            bootCriticalLoads.push(defaultAssistantLoad)
+        } else if (!getPendingOptimisticUid()) {
+            // Not in an optimistic boot: no answer can arrive within the budget there (AT-3457).
+            bootCriticalLoads.push(waitWithinBudget(defaultAssistantLoad, DEFAULT_ASSISTANT_BOOT_BUDGET_MS))
+        }
     }
 
     // Each load is bounded inside the loader, so a wedged stream delays routing by at most one
@@ -587,6 +589,12 @@ export const loadGlobalDataAndGetUserResult = async userId => {
             }
             return freshResult
         })
+        // Firestore answers nothing before Firebase Auth has, so in an optimistic boot this budget
+        // could only run out. Draw the cached state at once (AT-3457).
+        if (getPendingOptimisticUid()) {
+            return { user: cachedUserData, missing: false, error: null, deferredUserResult: freshResultPromise }
+        }
+
         let budgetTimer
         const budgetResult = await Promise.race([
             freshResultPromise,

@@ -45,6 +45,10 @@ Added 2026-11-11. Read this before touching colors, `components/styles/global.js
   with `subscribeColorMode`. A light source (lamp, glow, fire) resolves against the light palette,
   `resolveColor(token, COLOR_MODE_LIGHT)`: in dark mode a `*100…*150` tint is the accent mixed into
   the dark surface, so a lamp in it glows brown.
+- Variants made at runtime (`alphaColor`, `modeColor`, `adaptiveColor`) are added with `insertRule`,
+  so the text of `#alldone-color-mode-alpha` is empty: read its `sheet.cssRules`. Adding text made
+  the browser parse every variant again for each new one, about 150 ms of a slow phone's start
+  (AT-3457).
 - Alpha: `alphaColor(token, a)` or `hexColorToRGBa(token, a)` (delegates). Never
   concatenate (`colors.Text03 + '33'`) on a token.
 - Plain CSS files use `var(--ad-<Token>, <light fallback>)`. A light background without a

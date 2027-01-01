@@ -84,6 +84,7 @@ jest.mock('../../../utils/backends/Workstreams/workstreamsFirestore', () => ({
 }))
 jest.mock('../../../utils/backends/Assistants/assistantsFirestore', () => ({
     getProjectAssistants: jest.fn(() => Promise.resolve([])),
+    watchAssistants: jest.fn(),
 }))
 
 const mockSetProjectsInitialData = jest.fn((...args) => ({ type: 'SET_PROJECTS_INITIAL_DATA', args }))
@@ -166,11 +167,16 @@ jest.mock('../../../utils/backends/Tasks/recentCompletionsPrefetch', () => ({
 const {
     CACHED_PROJECT_REFRESH_SETTLE_MS,
     CACHED_USER_REFRESH_BOOT_BUDGET_MS,
+    DEFAULT_ASSISTANT_BOOT_BUDGET_MS,
     loadGlobalDataAndGetUserResult,
     loadInitialDataForLoggedUser,
     POST_LOGIN_MAINTENANCE_SETTLE_MS,
 } = require('../../../utils/InitialLoad/loggedUserHelper')
 const { fetchUserDataResult } = require('../../../utils/backends/Users/usersFirestore')
+const { watchAssistants } = require('../../../utils/backends/Assistants/assistantsFirestore')
+const { beginOptimisticSession, resetOptimisticSessionForTests } = require('../../../utils/optimisticSession')
+const { forgetAllProjectData } = require('../../../utils/InitialLoad/projectDataLoader')
+const URLTrigger = require('../../../URLSystem/URLTrigger').default
 
 const project = id => ({ id, name: `Project ${id}` })
 
@@ -194,6 +200,7 @@ beforeEach(() => {
 
 afterEach(() => {
     jest.restoreAllMocks()
+    resetOptimisticSessionForTests()
 })
 
 describe('loadGlobalDataAndGetUserResult', () => {
@@ -263,6 +270,60 @@ describe('loadGlobalDataAndGetUserResult', () => {
         })
         expect(mockSetCachedUserData).toHaveBeenCalledWith(freshUser)
         jest.useRealTimers()
+    })
+})
+
+// No Firestore read is answered before Firebase Auth has, so waiting for one only costs time (AT-3457).
+describe('while an optimistic boot waits for Firebase Auth', () => {
+    const settledWithoutTimers = async promise => {
+        let settled = false
+        promise.then(() => (settled = true))
+        for (let i = 0; i < 50; i++) await Promise.resolve()
+        return settled
+    }
+
+    beforeEach(() => {
+        jest.useFakeTimers()
+        forgetAllProjectData()
+    })
+    afterEach(() => jest.useRealTimers())
+
+    it.each([
+        ['draws the cached user at once', true],
+        ['keeps the budget in every other boot', false],
+    ])('%s', async (name, pending) => {
+        if (pending) beginOptimisticSession('user-1')
+        mockCachedUserData = { uid: 'user-1', projectIds: ['p1'] }
+        const freshUser = { uid: 'user-1', projectIds: ['p1', 'p2'] }
+        let answer
+        fetchUserDataResult.mockReturnValue(new Promise(resolve => (answer = resolve)))
+
+        const boot = loadGlobalDataAndGetUserResult('user-1')
+        expect(await settledWithoutTimers(boot)).toBe(pending)
+        jest.advanceTimersByTime(CACHED_USER_REFRESH_BOOT_BUDGET_MS)
+
+        const { user, deferredUserResult } = await boot
+        expect(user).toBe(mockCachedUserData)
+        answer({ user: freshUser, missing: false, error: null })
+        expect((await deferredUserResult).user).toBe(freshUser)
+        expect(mockSetCachedUserData).toHaveBeenCalledWith(freshUser)
+    })
+
+    it.each([
+        ['routes without waiting for the default assistant', true],
+        ['waits for the default assistant in every other boot', false],
+    ])('%s', async (name, pending) => {
+        if (pending) beginOptimisticSession('user-1')
+        mockState.loggedUser = { ...mockState.loggedUser, defaultProjectId: 'p1' }
+        mockGetProjectData.mockImplementation(id => Promise.resolve(project(id)))
+
+        const boot = loadInitialDataForLoggedUser(mockState.loggedUser)
+        expect(await settledWithoutTimers(boot)).toBe(pending)
+        expect(URLTrigger.processUrl).toHaveBeenCalledTimes(pending ? 1 : 0)
+        expect(watchAssistants).toHaveBeenCalledTimes(1)
+        jest.advanceTimersByTime(DEFAULT_ASSISTANT_BOOT_BUDGET_MS)
+        await boot
+        expect(URLTrigger.processUrl).toHaveBeenCalledTimes(1)
     })
 })
 
