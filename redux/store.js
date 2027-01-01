@@ -1,7 +1,7 @@
 import { createStore } from 'redux'
 import { reduxBatch } from '@manaflair/redux-batch'
 import moment from 'moment'
-import { cloneDeep, difference, uniq } from 'lodash'
+import { cloneDeep, difference, isEqual, uniq } from 'lodash'
 
 import { PROJECT_TYPE_ACTIVE, PROJECT_TYPE_SHARED } from '../components/SettingsView/ProjectsSettings/ProjectsSettings'
 import ProjectHelper, {
@@ -493,6 +493,16 @@ const updateInactiveProjectsData = (user, activeGuideId, activeTemplateId, areAr
     }
 }
 
+// Every write to the user document (gold, statistics, focus, last visit) delivers a completely new object.
+// Components select single fields of it, so a field that did not change keeps its reference (AT-3457).
+const keepUnchangedFields = (previousUser, user) => {
+    const merged = {}
+    for (const key in user) {
+        merged[key] = isEqual(previousUser[key], user[key]) ? previousUser[key] : user[key]
+    }
+    return merged
+}
+
 // `currentUser` is always an object (initial state is `{}`); a project snapshot may also carry a
 // malformed entry. Neither may turn a members snapshot into a crash (AT-2906).
 const updateCurrentUserIfNeeded = (state, users) => {
@@ -624,11 +634,14 @@ export const theReducer = (state = initialState, action) => {
         case 'Store logged user': {
             const previousFocusTaskId = state.loggedUser.inFocusTaskId || ''
             const previousFocusProjectId = state.loggedUser.inFocusTaskProjectId || ''
-            const loggedUser = updateInactiveProjectsData(
-                action.loggedUser,
-                state.activeGuideId,
-                state.activeTemplateId,
-                state.areArchivedActive
+            const loggedUser = keepUnchangedFields(
+                state.loggedUser,
+                updateInactiveProjectsData(
+                    action.loggedUser,
+                    state.activeGuideId,
+                    state.activeTemplateId,
+                    state.areArchivedActive
+                )
             )
             const currentUser = updateCurrentUserIfNeeded(state, [loggedUser])
             const focusChanged =

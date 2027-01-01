@@ -6,15 +6,15 @@ import { colors } from '../styles/global'
 import { resolveColor, resolveSurfaceColor } from '../../Themes/colorMode'
 import { setLastTaskAddedId } from '../../redux/actions'
 
-export default function useLastAddedTaskColor(taskId, lastTaskAddedId, hasStar) {
+export default function useLastAddedTaskColor(isLastTaskAdded, hasStar) {
     const dispatch = useDispatch()
     const addedTaskColorAnimation = useRef(new Animated.Value(0)).current
 
     useEffect(() => {
-        if (lastTaskAddedId === taskId) {
+        if (isLastTaskAdded) {
             animateColor()
         }
-    }, [lastTaskAddedId, taskId])
+    }, [isLastTaskAdded])
 
     const animateColor = () => {
         Animated.timing(addedTaskColorAnimation, {

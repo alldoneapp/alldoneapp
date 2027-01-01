@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 
 import ParentTaskContainer from '../ParentTaskContainer'
+import { NO_SUBTASKS } from '../Utils/emptyLists'
 import { flatListStyles, useFlatList } from '../flatList'
 import WorkflowHeader from '../Header/WorkflowHeader'
 import { translate } from '../../../i18n/TranslationService'
@@ -24,13 +25,13 @@ export default function SendToSection({ taskList, subtaskByTask, projectId, curr
                 task={taskList[0]}
             />
             {taskList.map(task => {
-                const subtaskList = subtaskByTask[task.id] ? subtaskByTask[task.id] : []
+                const subtaskList = subtaskByTask[task.id] || NO_SUBTASKS
                 return (
                     <ParentTaskContainer
                         key={task.id}
                         task={task}
                         projectId={projectId}
-                        subtaskList={subtaskList ? subtaskList : []}
+                        subtaskList={subtaskList}
                         isPending={true}
                     />
                 )

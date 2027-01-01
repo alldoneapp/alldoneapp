@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { memo, useState, useRef, useEffect } from 'react'
 import { useFlatList } from './flatList'
 import { View } from 'react-native'
 import { useDispatch, useSelector } from 'react-redux'
@@ -8,6 +8,7 @@ import SubTasksView from './Subtask/SubTasksView'
 import { useTaskHierarchy, taskHierarchyStyles } from './TaskHierarchy'
 import { setFocusedTaskItem, unsetUploadedNewSubtask } from '../../redux/actions'
 import TaskIndicator from './TaskIndicator'
+import { useTaskRowProjectData } from './taskRowProjectData'
 import TaskItem from './TaskItem'
 import store from '../../redux/store'
 import ProjectHelper from '../SettingsView/ProjectsSettings/ProjectHelper'
@@ -16,7 +17,7 @@ import { TASK_ASSIGNEE_ASSISTANT_TYPE } from './Utils/TasksHelper'
 import useProjectPostponePreview from '../../hooks/useProjectPostponePreview'
 import { projectTaskPreview } from '../../utils/backends/Tasks/optimisticProjectPostpone'
 
-export default function ParentTaskContainer({
+function ParentTaskContainer({
     projectId,
     task: sourceTask,
     isActiveOrganizeMode,
@@ -38,6 +39,7 @@ export default function ParentTaskContainer({
         sourceTask,
         isObservedTask || isToReviewTask || isSuggested || isPending ? null : postponeEntry
     )
+    useTaskRowProjectData(projectId)
     const taskHierarchy = useTaskHierarchy()
     const flat = useFlatList()
     const loggedUserId = useSelector(state => state.loggedUser.uid)
@@ -180,3 +182,7 @@ export default function ParentTaskContainer({
         </View>
     )
 }
+
+// AT-3457: the lists above render on every popup, editor and focus change (they hold their order while the
+// user edits, see TasksList). Without this, each of those rendered all rows. Pass stable props.
+export default memo(ParentTaskContainer)

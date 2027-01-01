@@ -1,9 +1,10 @@
 import React from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useSelector } from 'react-redux'
 import moment from 'moment'
 
 import ParentTaskContainer from '../../../TaskListView/ParentTaskContainer'
+import { NO_SUBTASKS } from '../../../TaskListView/Utils/emptyLists'
 import useSelectorHashtagFilters from '../../../HashtagFilters/UseSelectorHashtagFilters'
 import { taskMatchHashtagFilters } from '../../../HashtagFilters/FilterHelpers/FilterTasks'
 
@@ -30,10 +31,10 @@ export default function MyDayOpenTasksList({ tasks }) {
                     currentReviewerId,
                     dueDate,
                 } = task
-                const subtaskList = myDayOpenSubtasksMap[projectId]?.[task.id] || []
+                const subtaskList = myDayOpenSubtasksMap[projectId]?.[task.id] || NO_SUBTASKS
                 const isObservedTask = dueDateByObserversIds[loggedUserId] <= endOfDay
                 const isSuggested = suggestedBy && userId === loggedUserId
-                const marginBottom = lastTaskIndex === index ? 0 : 16
+                const containerStyle = lastTaskIndex === index ? localStyles.lastRow : localStyles.row
                 const isToReviewTask = userIds.length > 1 && currentReviewerId === loggedUserId && dueDate <= endOfDay
                 const currentStepId = stepHistory[stepHistory.length - 1]
                 const key = isToReviewTask ? task.id + currentStepId : task.id
@@ -43,7 +44,7 @@ export default function MyDayOpenTasksList({ tasks }) {
                         task={task}
                         projectId={projectId}
                         subtaskList={subtaskList}
-                        containerStyle={{ marginHorizontal: 8, marginBottom }}
+                        containerStyle={containerStyle}
                         isObservedTask={isObservedTask}
                         isToReviewTask={isToReviewTask}
                         isSuggested={isSuggested}
@@ -54,3 +55,8 @@ export default function MyDayOpenTasksList({ tasks }) {
         </View>
     )
 }
+
+const localStyles = StyleSheet.create({
+    row: { marginHorizontal: 8, marginBottom: 16 },
+    lastRow: { marginHorizontal: 8, marginBottom: 0 },
+})

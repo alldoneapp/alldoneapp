@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { useSelector } from 'react-redux'
 import DroppableTaskList from '../../DragSystem/DroppableTaskList'
 import ParentTaskContainer from '../ParentTaskContainer'
+import { NO_SUBTASKS } from '../Utils/emptyLists'
 import {
     MAIN_TASK_INDEX,
     MENTION_TASK_INDEX,
@@ -115,13 +116,13 @@ export default function TasksList({
                 />
             ) : (
                 visibleTasks.map(task => {
-                    const subtaskList = subtaskByTask[task.id] ? subtaskByTask[task.id] : []
+                    const subtaskList = subtaskByTask[task.id] || NO_SUBTASKS
                     return (
                         <ParentTaskContainer
                             key={task.id}
                             task={task}
                             projectId={projectId}
-                            subtaskList={subtaskList ? subtaskList : []}
+                            subtaskList={subtaskList}
                             isObservedTask={isObservedTask}
                             isToReviewTask={isToReviewTask}
                             isSuggested={isSuggested}

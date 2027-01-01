@@ -31,6 +31,7 @@ import useProjectPostponeMotion from './projectPostponeMotion'
 import useTaskCompletionProjectExit from './useTaskCompletionProjectExit'
 import NewTaskSection from './NewTaskSection'
 import SharedHelper from '../../../utils/SharedHelper'
+import { NO_OKRS } from '../Utils/emptyLists'
 import { useIsUserEditing } from '../../../utils/editingGuard'
 import { InlineAddTaskReopenScope } from './inlineAddTaskReopen'
 import { useShownInLaterTasksRows } from './laterTasksRow'
@@ -56,7 +57,7 @@ function OpenTasksByProject({
     const isAssistant = useSelector(state => !!state.currentUser.temperature)
     const allowProjectPostpone = !isAnonymous && currentUserId === loggedUser.uid && !isAssistant
     const tasksArrowButtonIsExpanded = useSelector(state => state.tasksArrowButtonIsExpanded)
-    const okrsInProject = useSelector(state => state.okrsByProjectInTasks[projectId] || [])
+    const okrsInProject = useSelector(state => state.okrsByProjectInTasks[projectId] || NO_OKRS)
     const [pressedShowMoreMainSection, setPressedShowMoreMainSection] = useState(false)
     const isUserEditing = useIsUserEditing()
     const missingDatesComposerRef = useRef(false)

@@ -27,7 +27,7 @@ export default function useTagsAmount({
     const taskViewToggleIndex = useSelector(state => state.taskViewToggleIndex)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const inBacklinksView = useSelector(state => state.inBacklinksView)
-    const loggedUser = useSelector(state => state.loggedUser)
+    const showAllProjectsByTime = useSelector(state => state.loggedUser.showAllProjectsByTime)
     const currentUserId = useSelector(state => state.currentUser.uid)
     const selectedTab = useSelector(state => state.selectedNavItem)
     const [backlinksTasksCount, setBacklinksTasksCount] = useState(0)
@@ -56,13 +56,13 @@ export default function useTagsAmount({
         const isOverdue = moment(task.dueDate).isBefore(moment(), 'day')
         const isToday = moment(task.dueDateByObserversIds[currentUserId]).isSame(moment(), 'day')
         const ownerIsWorkstream = task.userId.startsWith(WORKSTREAM_ID_PREFIX)
-        const taskOwner = ownerIsWorkstream ? loggedUser : TasksHelper.getTaskOwner(task.userId, projectId)
+        const hasTaskOwner = ownerIsWorkstream || !!TasksHelper.getTaskOwner(task.userId, projectId)
         const inGoalLinkedTasksView = selectedTab === DV_TAB_GOAL_LINKED_TASKS
         const { ownerEstimation, observerEstimation, currentReviewerEstimation } = getEstimationsTagsInfo()
         const inMyDayAndNotSubtask =
             checkIfInMyDay(
                 selectedProjectIndex,
-                loggedUser.showAllProjectsByTime,
+                showAllProjectsByTime,
                 route,
                 selectedSidebarTab,
                 taskViewToggleIndex
@@ -90,7 +90,7 @@ export default function useTagsAmount({
         if (task?.description?.length > 0) counter++
         if (isObservedTask && !isToday && ((!task.done && !inBacklog) || inBacklinksView)) counter++
         if ((isOverdue && !task.done && !inBacklog) || inBacklinksView) counter++
-        if ((inBacklinksView || inGoalLinkedTasksView) && taskOwner) counter++
+        if ((inBacklinksView || inGoalLinkedTasksView) && hasTaskOwner) counter++
         if (inMyDayAndNotSubtask && isObservedTask) counter++
         if (inMyDayAndNotSubtask && isSuggested && !isSubtask) counter++
         if (inMyDayAndNotSubtask && isToReviewTask) counter++

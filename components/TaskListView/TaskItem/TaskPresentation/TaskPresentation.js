@@ -1,6 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Animated, StyleSheet, View } from 'react-native'
-import Swipeable from 'react-native-gesture-handler/Swipeable'
 import { shallowEqual, useDispatch, useSelector } from 'react-redux'
 
 import { colors } from '../../../styles/global'
@@ -25,6 +24,7 @@ import {
 } from '../../../MyDayView/MyDayTasks/MyDayOpenTasks/myDayOpenTasksHelper'
 import useLastAddedTaskColor from '../../useLastAddedTaskColor'
 import useGetTaskWorkflow from '../../../../utils/useGetTaskWorkflow'
+import RowSwipeable from './RowSwipeable'
 import CheckBoxWrapper from './CheckBoxContainer/CheckBoxWrapper'
 import TitleContainer from './TitleContainer/TitleContainer'
 import AlertTag from '../../../Tags/AlertTag'
@@ -86,18 +86,18 @@ function TaskPresentation(
     const selectedSidebarTab = useSelector(state => state.selectedSidebarTab)
     const taskViewToggleIndex = useSelector(state => state.taskViewToggleIndex)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
-    const rawInFocusTaskId = useSelector(state => state.loggedUser.inFocusTaskId)
-    const optimisticFocusTaskId = useSelector(state => state.optimisticFocusTaskId)
-    const optimisticFocusActive = useSelector(state => state.optimisticFocusActive)
-    const inFocusTaskId = optimisticFocusActive ? optimisticFocusTaskId : rawInFocusTaskId
-    const activeTaskId = useSelector(state => state.loggedUser.activeTaskId)
+    // AT-3457: a row asks whether something concerns IT. The raw value renders every row of the board.
+    const isFocusTask = useSelector(
+        state =>
+            (state.optimisticFocusActive ? state.optimisticFocusTaskId : state.loggedUser.inFocusTaskId) === task.id
+    )
+    const isActiveTask = useSelector(state => state.loggedUser.activeTaskId === task.id)
     const loggedUserId = useSelector(state => state.loggedUser.uid)
     const unlockedKeysByGuides = useSelector(state => state.loggedUser.unlockedKeysByGuides)
     const isAnonymous = useSelector(state => state.loggedUser.isAnonymous)
     const userProjectIds = useSelector(state => state.loggedUser.projectIds, shallowEqual)
     const currentUserId = useSelector(state => state.currentUser.uid)
-    const activeEditMode = useSelector(state => state.activeEditMode)
-    const lastTaskAddedId = useSelector(state => state.lastTaskAddedId)
+    const isLastTaskAdded = useSelector(state => state.lastTaskAddedId === task.id)
 
     const [forceTagsMobile, setForceTagsMobile] = useState(false)
 
@@ -138,7 +138,7 @@ function TaskPresentation(
     const inMyDayAndNotSubtask = inMyDay && !task.isSubtask
     const flat = inFlatList && !inCommentPopup && !inMyDayAndNotSubtask
     const flatInfoBelow = flat && (mobile || middleScreen)
-    const inFocus = !isActiveOrganizeMode && inFocusTaskId === task.id
+    const inFocus = !isActiveOrganizeMode && isFocusTask
 
     const trailingTagsCrowdTitle = doTrailingTagsCrowdTaskTitle({
         taskTagsWidth,
@@ -154,7 +154,7 @@ function TaskPresentation(
     const { mode: colorMode } = useColorMode()
     const hasStarDisplay = resolveSurfaceColor(hasStar, colorMode)
 
-    const lastAddedTaskBackgroundColor = useLastAddedTaskColor(task.id, lastTaskAddedId, hasStarDisplay)
+    const lastAddedTaskBackgroundColor = useLastAddedTaskColor(isLastTaskAdded, hasStarDisplay)
 
     // AT-2381 — "the server is still deciding where this task belongs", and the one-shot
     // confirmation when that decision actually changed the task. Null for the overwhelming
@@ -210,8 +210,6 @@ function TaskPresentation(
         selectedSidebarTab,
         taskViewToggleIndex
     )
-
-    const isActiveTask = activeTaskId === task.id
 
     const showWorkflowIndicator = shouldShowWorkflowIndicator({ workflow, task })
 
@@ -330,7 +328,7 @@ function TaskPresentation(
 
     const highlightColor = inCommentPopup
         ? backColor
-        : lastTaskAddedId === task.id
+        : isLastTaskAdded
           ? lastAddedTaskBackgroundColor
           : hasStar.toLowerCase() !== '#ffffff'
             ? backColorHighlight
@@ -451,14 +449,13 @@ function TaskPresentation(
                         rightText={'Reminder'}
                         isActiveOrganizeMode={isActiveOrganizeMode}
                     />
-                    <Swipeable
+                    <RowSwipeable
                         useNativeAnimations={false}
                         ref={itemSwipe}
                         rightThreshold={80}
                         leftThreshold={80}
                         enabled={
                             !inCommentPopup &&
-                            !activeEditMode &&
                             !isActiveOrganizeMode &&
                             !isLocked &&
                             anonymousGranted &&
@@ -692,7 +689,7 @@ function TaskPresentation(
                                 />
                             )}
                         </View>
-                    </Swipeable>
+                    </RowSwipeable>
                 </Animated.View>
             </TaskFileDropZone>
         </FlatListContext.Provider>
