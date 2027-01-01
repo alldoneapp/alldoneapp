@@ -2156,8 +2156,7 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   The strip beside each side inset copies the opaque surface that reaches that edge, in bands
   from top to bottom (top bar, content, sidebar, an open sheet). It looks through elements that do
   not reach the edge, that reach less than 32px into the content (an overflowing chip, a scroll
-  track) and translucent overlays, and re-samples when the DOM changes (MutationObserver: before the next
-  paint, at most every 120ms, and once more 120ms after it settles), so routes, drawers and dark mode follow without a hard-coded layout. Login-
+  track) and translucent overlays, and re-samples 120ms after a DOM change has settled (MutationObserver), so routes, drawers and dark mode follow without a hard-coded layout. Login-
   like routes use the LoginBg gradient instead; `LoginScreen` counts only while it shows the login
   page itself (`useLoginLikeScreen`). Every reload starts on that route with the white "Loading your
   info…" screen, and the gradient beside it flashed the iPhone Duo's column blue (2026-12-14). The
@@ -2181,6 +2180,13 @@ for it. They hold in Safari, the installed web app and the iOS shell alike.
   scroll. A new full-width surface in a list needs nothing. An element that writes its style on every scroll
   event should carry `dataSet={{ insetPaint: 'skip' }}`. `getBoundingClientRect()` of such a scroller
   includes the inset; its content's does not.
+  **When it measures (AT-3457, 2027-01-01).** The full measuring hit-tests the edge in 56 points, which is slow
+  on a long list (about 370ms at 4x CPU throttling). Running it every 120ms while the DOM changed left 5
+  frames per second in every animation on the Duo. So: before the next paint only `layers.redraw()` runs (the
+  lists' own colours, no hit test, not for a mere `transform`/`opacity`); the full measuring waits until nothing
+  moves any more; and a change inside a list that carries its colours never needs it. What changes for longer
+  than a second (a spinner, an answer being written) no longer holds the measuring back. The price: the fixed
+  strips beside a sheet or drawer follow 120ms after it has arrived.
   `node browser-tests/at3449/run.js` compares both sides of the edge in every frame. The same comparison on
   a screen recording of the Duo simulator (built app in a WKWebView, page JavaScript blocked for 700 of
   every 750ms, flings and rubber band) had no differing row in any frame.

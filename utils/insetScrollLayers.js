@@ -207,6 +207,8 @@ const drawLayer = (entry, baseColor, { bands, sticky }) => {
  * Keeps the layers in step with the page. `sync(insets)` returns the scrollers that carry their own
  * colours, per side (`live`: the fixed strips stay out of their way), and the ones that have colours but
  * could not take them along (`fixed`): the strips beside those have to be measured while they scroll.
+ * `redraw()` only brings the colours of the lists in `live` up to date, and returns false when one of them
+ * needs a `sync`. `isInLiveList(element)`: a change there cannot move anything outside the list.
  */
 export const createInsetScrollLayers = () => {
     const entries = { left: new Map(), right: new Map() }
@@ -272,6 +274,14 @@ export const createInsetScrollLayers = () => {
         return ancestors && attach(side, inset, scroller, content, ancestors)
     }
 
+    // The colours of one list, or null when it has none at the edge (only the pane it lies on).
+    const readColors = (scroller, content, side, edgeX) => {
+        const surfaces = readContentBands(scroller, content, side, edgeX)
+        const baseColor = readBaseColor(scroller)
+        const allBands = [...surfaces.bands, ...surfaces.sticky.flatMap(({ bands }) => bands)]
+        return allBands.some(({ color }) => color !== baseColor) ? { surfaces, baseColor } : null
+    }
+
     const syncSide = (side, inset, viewport, result) => {
         const edgeX = side === 'left' ? inset : viewport.width - inset
         const scrollers = inset ? findScrollers(side, inset, viewport.width, viewport.height, viewport.top) : new Set()
@@ -290,10 +300,8 @@ export const createInsetScrollLayers = () => {
         for (const scroller of scrollers) {
             // React Native's vertical ScrollView has one content element.
             const content = scroller.children.length === 1 ? scroller.firstElementChild : null
-            const surfaces = readContentBands(scroller, content, side, edgeX)
-            const baseColor = readBaseColor(scroller)
-            const allBands = [...surfaces.bands, ...surfaces.sticky.flatMap(({ bands }) => bands)]
-            if (!allBands.some(({ color }) => color !== baseColor)) {
+            const colors = readColors(scroller, content, side, edgeX)
+            if (!colors) {
                 if (entries[side].has(scroller)) release(side, scroller)
                 continue
             }
@@ -302,7 +310,7 @@ export const createInsetScrollLayers = () => {
                 result.fixed.add(scroller)
                 continue
             }
-            drawLayer(entry, baseColor, surfaces)
+            drawLayer(entry, colors.baseColor, colors.surfaces)
             result.live[side].add(scroller)
         }
     }
@@ -316,6 +324,28 @@ export const createInsetScrollLayers = () => {
             syncSide('right', insets.right, viewport, result)
             return result
         },
+        // Only the colours of the lists that already carry them. Without the hit tests along the edge
+        // this is a fraction of `sync`, cheap enough to run before a changed list is painted.
+        redraw: () => {
+            let isComplete = true
+            ;['left', 'right'].forEach(side =>
+                entries[side].forEach((entry, scroller) => {
+                    if (!scroller.isConnected || !entry.content.contains(entry.layer)) {
+                        isComplete = false
+                        return
+                    }
+                    const edgeX = side === 'left' ? entry.inset : window.innerWidth - entry.inset
+                    const colors = readColors(scroller, entry.content, side, edgeX)
+                    if (colors) drawLayer(entry, colors.baseColor, colors.surfaces)
+                    else isComplete = false
+                })
+            )
+            return isComplete
+        },
+        isInLiveList: element =>
+            [...entries.left.values(), ...entries.right.values()].some(
+                ({ content }) => content !== element && content.contains(element)
+            ),
         clear: () => {
             ;['left', 'right'].forEach(side => [...entries[side].keys()].forEach(item => release(side, item)))
         },

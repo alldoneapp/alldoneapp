@@ -109,6 +109,36 @@ describe('insetScrollLayers', () => {
         expect(layerOf(content).children[0]).toBe(first)
     })
 
+    it('redraws the colours of a changed list without a hit test (AT-3457)', () => {
+        const { content } = buildPage()
+        layers.sync(INSETS)
+        document.elementsFromPoint = jest.fn(() => [])
+        add(content, { top: 1000, bottom: 1050 }, `background-color:${BLUE}`)
+        expect(layers.redraw()).toBe(true)
+        expect([...layerOf(content).children].map(describeBand)).toContainEqual(['1100px', '50px', BLUE])
+        expect(document.elementsFromPoint).not.toHaveBeenCalled()
+    })
+
+    it('asks for a full sync when a list has lost its colours or its layer (AT-3457)', () => {
+        const { content } = buildPage()
+        layers.sync(INSETS)
+        layerOf(content).remove()
+        expect(layers.redraw()).toBe(false)
+        layers.sync(INSETS)
+        expect(layers.redraw()).toBe(true)
+        ;[...content.children].filter(child => child !== layerOf(content)).forEach(child => child.remove())
+        expect(layers.redraw()).toBe(false)
+    })
+
+    it('knows what lies inside a list that carries its colours', () => {
+        const { content, scroller } = buildPage()
+        expect(layers.isInLiveList(content.firstElementChild)).toBe(false)
+        layers.sync(INSETS)
+        expect(layers.isInLiveList(content.firstElementChild)).toBe(true)
+        expect(layers.isInLiveList(content)).toBe(false)
+        expect(layers.isInLiveList(scroller)).toBe(false)
+    })
+
     it('lets only the outermost of several boxes of one height clip', () => {
         const { clip, scroller } = buildPage()
         const inner = add(clip, { top: 0, bottom: 678 }, 'overflow-x:hidden;overflow-y:hidden')

@@ -48,6 +48,8 @@ export const useLoginLikeScreen = routeName => {
 // sheet finishing its animation, the colour mode switching), sample the edges
 // again.
 const RESAMPLE_DELAY_MS = 120
+// What changes for longer than this is no transition: the page is then sampled once in this time.
+const MAX_RESAMPLE_WAIT_MS = 1000
 const OBSERVED_ATTRIBUTES = ['class', 'style', 'data-theme']
 
 const NO_BANDS = Object.freeze({ left: null, right: null })
@@ -55,6 +57,16 @@ const NO_BANDS = Object.freeze({ left: null, right: null })
 // Changes that cannot move a surface at the edge: our own layer, and what is marked as no surface, like the
 // list's scroll indicator, whose position is written on every scroll event.
 const isOwnPaint = ({ target }) => target.dataset?.insetPaint === 'skip' || !!target.closest?.(`[${LAYER_ATTRIBUTE}]`)
+
+// Everything but an element's own style counts as one change, of the page or of a list.
+const PAGE = 'page'
+const LIST = 'list'
+
+// What an animation writes on every frame. It moves something, but no colour inside a list grows, shrinks
+// or changes by it, so the lists need no new reading until it is over.
+const withoutMotion = style => (style || '').replace(/(^|[;\s])(transform|opacity)\s*:[^;]*;?/g, '$1').trim()
+const isMotion = ({ attributeName, target, oldValue }) =>
+    attributeName === 'style' && withoutMotion(oldValue) === withoutMotion(target.getAttribute('style'))
 
 const sampleBothEdges = (insets, live) => {
     const shared = {
@@ -80,35 +92,84 @@ const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
         const layers = createInsetScrollLayers()
         let scrollers = null
         let settleTimer = null
-        let frame = null
-        let lastMeasure = 0
+        let redrawFrame = null
+        let scrollFrame = null
+        let lastRedraw = 0
+        // What has settled and is not taken over yet: a change inside a list that paints the inset itself needs
+        // only its colours, everything else the full measuring.
+        let needsMeasure = false
+        let needsRedraw = false
+        // What is changing right now: an element whose style is written, PAGE or LIST.
+        const changing = new Map()
 
         const paintFixed = () => {
             const next = sampleBothEdges(insets, scrollers.live)
             setBands(current => (sameEdgeBands(current, next) ? current : next))
         }
         const measure = () => {
-            lastMeasure = performance.now()
             scrollers = layers.sync(insets)
             paintFixed()
         }
-        // A change is measured before the browser paints it, so a list that grows or shrinks takes its
-        // colours along; at most once per RESAMPLE_DELAY_MS while changes keep coming, and once more when
-        // they have stopped.
-        const onChange = () => {
-            if (settleTimer) clearTimeout(settleTimer)
-            settleTimer = setTimeout(measure, RESAMPLE_DELAY_MS)
-            if (frame || performance.now() - lastMeasure < RESAMPLE_DELAY_MS) return
-            frame = requestAnimationFrame(() => {
-                frame = null
-                measure()
+        // Once something has settled and nothing else is on its way. What has been changing for longer than
+        // MAX_RESAMPLE_WAIT_MS (a spinner, an answer being written) holds nothing back any more.
+        const measureSettled = () => {
+            settleTimer = null
+            const now = performance.now()
+            let isMoving = false
+            const takeOver = ({ inList }) => {
+                if (inList) needsRedraw = true
+                else needsMeasure = true
+            }
+            changing.forEach((change, source) => {
+                if (now - change.last >= RESAMPLE_DELAY_MS) {
+                    changing.delete(source)
+                    takeOver(change)
+                } else if (now - change.since < MAX_RESAMPLE_WAIT_MS) {
+                    isMoving = true
+                } else if (source === PAGE || source === LIST) {
+                    change.since = now
+                    takeOver(change)
+                }
+            })
+            if (!isMoving && (needsMeasure || needsRedraw)) {
+                if (needsMeasure || !layers.redraw()) measure()
+                needsMeasure = false
+                needsRedraw = false
+            }
+            waitUntilSettled()
+        }
+        const waitUntilSettled = () => {
+            if (settleTimer || !changing.size) return
+            const oldest = Math.min(...[...changing.values()].map(({ last }) => last))
+            settleTimer = setTimeout(
+                measureSettled,
+                Math.max(1, Math.ceil(oldest + RESAMPLE_DELAY_MS - performance.now()))
+            )
+        }
+        // The full measuring hit-tests the whole edge and is far too slow for a running animation (AT-3457:
+        // 5 frames per second on the iPhone Duo), so it waits until what changed has settled. Only the lists'
+        // own colours follow at once, before the browser paints, so a list that grows or shrinks takes them
+        // along; at most once per RESAMPLE_DELAY_MS, and not for mere motion.
+        const onChange = records => {
+            const now = performance.now()
+            records.forEach(({ attributeName, target }) => {
+                const inList = layers.isInLiveList(target)
+                const source = attributeName === 'style' ? target : inList ? LIST : PAGE
+                changing.set(source, { since: changing.get(source)?.since ?? now, last: now, inList })
+            })
+            waitUntilSettled()
+            if (redrawFrame || now - lastRedraw < RESAMPLE_DELAY_MS || records.every(isMotion)) return
+            redrawFrame = requestAnimationFrame(() => {
+                redrawFrame = null
+                lastRedraw = performance.now()
+                layers.redraw()
             })
         }
         // Only for a list that could not take its colours into the inset itself.
         const onScroll = ({ target }) => {
-            if (frame || !scrollers.fixed.has(target)) return
-            frame = requestAnimationFrame(() => {
-                frame = null
+            if (scrollFrame || !scrollers.fixed.has(target)) return
+            scrollFrame = requestAnimationFrame(() => {
+                scrollFrame = null
                 paintFixed()
             })
         }
@@ -117,13 +178,15 @@ const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
         const observer =
             typeof MutationObserver === 'function'
                 ? new MutationObserver(records => {
-                      if (!records.every(isOwnPaint)) onChange()
+                      const changes = records.filter(record => !isOwnPaint(record))
+                      if (changes.length) onChange(changes)
                   })
                 : null
         observer?.observe(document.documentElement, {
             subtree: true,
             childList: true,
             attributes: true,
+            attributeOldValue: true,
             attributeFilter: OBSERVED_ATTRIBUTES,
         })
         document.addEventListener('scroll', onScroll, { capture: true, passive: true })
@@ -131,7 +194,8 @@ const useSideEdgeBands = ({ enabled, insets, windowSize, routeName }) => {
             observer?.disconnect()
             document.removeEventListener('scroll', onScroll, { capture: true })
             if (settleTimer) clearTimeout(settleTimer)
-            if (frame) cancelAnimationFrame(frame)
+            if (redrawFrame) cancelAnimationFrame(redrawFrame)
+            if (scrollFrame) cancelAnimationFrame(scrollFrame)
             layers.clear()
         }
         // windowSize is only a trigger: a rotation or a fold moves every surface.
