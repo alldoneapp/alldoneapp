@@ -4,7 +4,7 @@ import { useDispatch } from 'react-redux'
 
 import global, { colors } from '../../../styles/global'
 import Icon from '../../../Icon'
-import { getTimestampInMilliseconds, parseLastEdited } from '../../Utils/ChatHelper'
+import { getTimestampInMilliseconds } from '../../Utils/messageTimestamps'
 import ContactsHelper from '../../../ContactsView/Utils/ContactsHelper'
 import NavigationService from '../../../../utils/NavigationService'
 import { setSelectedNavItem } from '../../../../redux/actions'
@@ -15,12 +15,13 @@ import AssistantAvatar from '../../../AdminPanel/Assistants/AssistantAvatar'
 import { CHAT_OWN_TEXT } from './chatColors'
 import MessageProjectChip from './MessageProjectChip'
 import MessageSendStatus from './MessageSendStatus'
+import MessageTime from './MessageTime'
 import { withMcpActorLabel } from '../../../../utils/mcpActorLabel'
 
 export default function MessageItemHeader({
     projectId,
     message,
-    serverTime,
+    serverClock,
     creatorData,
     highlight,
     onEditPress,
@@ -111,7 +112,7 @@ export default function MessageItemHeader({
             </TouchableOpacity>
             {editDisabled ? (
                 <>
-                    <Text style={[localStyles.datetime, ink]}> • {parseLastEdited(serverTime, accurateTime)}</Text>
+                    <MessageTime clock={serverClock} timestamp={accurateTime} style={[localStyles.datetime, ink]} />
                     {isVoiceTranscription && (
                         <View style={localStyles.voiceIndicator}>
                             <Icon name="mic" size={12} color={iconColor} />
@@ -127,7 +128,7 @@ export default function MessageItemHeader({
                     hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
                     accessibilityLabel="Edit message"
                 >
-                    <Text style={[localStyles.datetime, ink]}> • {parseLastEdited(serverTime, accurateTime)}</Text>
+                    <MessageTime clock={serverClock} timestamp={accurateTime} style={[localStyles.datetime, ink]} />
                     {isVoiceTranscription && (
                         <View style={localStyles.voiceIndicator}>
                             <Icon name="mic" size={12} color={iconColor} />

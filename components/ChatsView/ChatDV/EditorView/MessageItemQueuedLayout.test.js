@@ -45,8 +45,10 @@ jest.mock('../../../ContactsView/Utils/useGetUserPresentationData', () => () => 
     photoURL: { uri: 'avatar.png' },
     isProjectUser: true,
 }))
-jest.mock('../../Utils/ChatHelper', () => ({ getTimestampInMilliseconds: value => value }))
-jest.mock('./messageLoadingState', () => ({ resolveEffectiveMessageLoading: () => false }))
+jest.mock('./messageLoadingState', () => ({
+    ...jest.requireActual('./messageLoadingState'),
+    resolveEffectiveMessageLoading: () => false,
+}))
 jest.mock('../../../TaskListView/SwipeAreasContainer', () => 'SwipeAreasContainer')
 jest.mock('./MessageItemHeader', () => 'MessageItemHeader')
 jest.mock('./MessageItemContent', () => 'MessageItemContent')
@@ -66,7 +68,6 @@ const renderMessage = message => {
                     lastChangeDate: 1,
                     ...message,
                 }}
-                serverTime={1}
                 objectType="tasks"
             />
         )

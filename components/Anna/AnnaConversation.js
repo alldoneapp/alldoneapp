@@ -1431,7 +1431,9 @@ function AnnaThreadMessage({
                 messageId={message.id}
                 projectId={thread.projectId}
                 commentText={message.commentText || ''}
-                chat={{ ...conversation, ...thread, id: chatId }}
+                // Only what a message needs: the chat document changes with every screen the assistant is
+                // shown and every message, and each change rendered every message again (AT-3457).
+                chat={{ id: chatId, type: thread.type || conversation?.type }}
                 objectType="topics"
                 creatorData={creator}
                 isLoading={isLoading}

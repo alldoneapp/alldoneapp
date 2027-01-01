@@ -7,10 +7,28 @@ import { unwatch, watchUserData } from '../../../utils/backends/firestore'
 import { getAssistantAuthorProjectIds, getAssistantFromState } from '../../AdminPanel/Assistants/assistantStateLookup'
 import { findAssistantAuthor } from '../../../utils/backends/Assistants/assistantAuthorLookup'
 
+let userKeys = { projectUsers: null, byId: new Map() }
+
+// What `getUserPresentationData` shows of a project user, which it looks up in the store without
+// subscribing. The users' documents change all the time (gold, statistics); their name and photo rarely.
+const selectUserKey = (state, userId) => {
+    const { projectUsers } = state
+    if (!userId || !projectUsers) return ''
+    if (userKeys.projectUsers !== projectUsers) userKeys = { projectUsers, byId: new Map() }
+    if (!userKeys.byId.has(userId)) {
+        const user = Object.values(projectUsers)
+            .flatMap(users => users || [])
+            .find(({ uid }) => uid === userId)
+        userKeys.byId.set(userId, user ? JSON.stringify([user.displayName, user.photoURL]) : '')
+    }
+    return userKeys.byId.get(userId)
+}
+
 export default function useGetUserPresentationData(userId, { fromAssistant = false } = {}) {
     const isAnonymous = useSelector(state => !!state.loggedUser.isAnonymous)
     const requestUserId = useSelector(state => state.loggedUser.uid)
     const assistant = useSelector(state => getAssistantFromState(state, userId))
+    useSelector(state => selectUserKey(state, userId))
     const projectIdsKey = useSelector(state => JSON.stringify(getAssistantAuthorProjectIds(state)))
     const scope = JSON.stringify([userId, requestUserId, isAnonymous, projectIdsKey])
     const [resolved, setResolved] = useState(null)

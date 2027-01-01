@@ -99,3 +99,27 @@ it('clears hidden workspace context and does not replay a marker when the tab re
     const snapshots = mockUpdate.mock.calls.filter(([patch]) => 'annaScreenContext' in patch)
     expect(snapshots[snapshots.length - 1][0].annaScreenContext.targets).toHaveLength(1)
 })
+it('waits for scrolling in the workspace to rest before it publishes the screen, but not forever', async () => {
+    await render()
+    const published = () =>
+        mockUpdate.mock.calls.flatMap(([patch]) => patch.annaScreenContext?.targets.map(({ text }) => text) || [])
+    const paragraph = workspace.querySelector('p')
+    const scroll = target =>
+        act(async () => {
+            target.dispatchEvent(new Event('scroll'))
+            jest.advanceTimersByTime(250)
+        })
+    paragraph.textContent = 'Scrolled past'
+    for (let i = 0; i < 6; i++) await scroll(workspace)
+    expect(published()).not.toContain('Scrolled past')
+    paragraph.textContent = 'Came to rest'
+    await act(async () => jest.advanceTimersByTime(1500))
+    expect(published()).toContain('Came to rest')
+    paragraph.textContent = 'Endless scroll'
+    for (let i = 0; i < 18; i++) await scroll(workspace)
+    expect(published()).toContain('Endless scroll')
+    // Scrolling elsewhere, such as the chat following an answer, does not hold it up.
+    paragraph.textContent = 'Chat scrolls'
+    for (let i = 0; i < 4; i++) await scroll(mount)
+    expect(published()).toContain('Chat scrolls')
+})

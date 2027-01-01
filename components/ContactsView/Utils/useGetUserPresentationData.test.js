@@ -232,3 +232,25 @@ describe('assistant authors from other projects', () => {
         act(() => tree.unmount())
     })
 })
+
+// AT-3457: memoized chat rows no longer pick a new name up from the chat rendering around them.
+it('shows a project user again when their name changes, not when their Gold does', () => {
+    mockUser = { uid: 'me' }
+    const users = patch => ({ team: [{ uid: 'ada', displayName: 'Ada', gold: 1, ...patch }] })
+    let tree
+    act(() => {
+        tree = renderProfile({ userId: 'ada' })
+    })
+    const replace = projectUsers => {
+        const state = { ...mockStore.getState(), projectUsers }
+        mockGetPresentation.mockReturnValue({ displayName: projectUsers.team[0].displayName })
+        act(() => void mockStore.dispatch({ type: 'replace', state }))
+    }
+    replace(users())
+    expect(tree.root.findByType('span').props.children).toBe('Ada')
+    mockGetPresentation.mockClear()
+    replace(users({ gold: 2 }))
+    expect(mockGetPresentation).not.toHaveBeenCalled()
+    replace(users({ displayName: 'Ada L.' }))
+    expect(tree.root.findByType('span').props.children).toBe('Ada L.')
+})

@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 
 import store from '../../redux/store'
+import { createServerClock } from '../../hooks/Chats/useServerClock'
 import { initFirebase } from '../../utils/backends/firestore'
 import { setColorModePreference } from '../../Themes/colorMode'
 import { setLanguage } from '../../i18n/TranslationService'
@@ -23,6 +24,8 @@ import regular from '../../assets/fonts/Roboto-Regular.ttf'
 import medium from '../../assets/fonts/Roboto-Medium.ttf'
 import icons from '../../assets/fonts/alldone.ttf'
 import { ASSISTANTS, HOME, MESSAGES, params, PEOPLE, PROJECTS, UID } from './data'
+
+const serverClock = createServerClock(Date.now())
 
 setColorModePreference(params.get('mode') === 'dark' ? 'dark' : 'light')
 setLanguage('de')
@@ -91,7 +94,7 @@ const ObjectChat = () => (
                     chat={{ id: 'today', type: 'topics', members: [UID] }}
                     projectId={HOME}
                     message={message}
-                    serverTime={Date.now()}
+                    serverClock={serverClock}
                     chatTitle="Chat"
                     members={[]}
                     objectType="topics"
