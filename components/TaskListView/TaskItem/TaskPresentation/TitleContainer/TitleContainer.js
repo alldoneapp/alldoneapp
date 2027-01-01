@@ -8,7 +8,7 @@ import { isGmailLabelFollowUpTask, isInboxSummaryGmailTask } from '../../../../.
 import GmailTag from '../../../../Tags/GmailTag'
 import TaskCompletionProgress from './TaskCompletionProgress'
 import { FLAT_LEADING_GAP, FLAT_TITLE_LINE_HEIGHT, flatListStyles } from '../../../flatList'
-import { clampFlatTitle, subscribeToFontsLoaded } from './flatTitle'
+import { cutFlatTitleAfterRender, cutFlatTitleInNextFrame, subscribeToFontsLoaded } from './flatTitle'
 import {
     TITLE_TEXT_MAX_HEIGHT,
     clampPopupTitleBeforeBadges,
@@ -92,7 +92,7 @@ export default function TitleContainer({
     // text to another line without changing the box size. See `titleBadgeLayout.js`.
     const measureTitleText = boxHeight => {
         // The badges are not in the title's way there, so nothing but the cut depends on its text.
-        if (flat) return clampInFlatList()
+        if (flat) return cutFlatTitleInNextFrame(getFlatTitle())
         const endMarkerOffsetTop = measureEndMarkerOffsetTop(elementId)
         setTaskTitleIsMultiline(isTitleTextMultiline({ endMarkerOffsetTop, boxHeight, isSubtask: task.isSubtask }))
         setTitleTextOverflows?.(!inMyDayAndNotSubtask && doesTitleTextOverflow(endMarkerOffsetTop))
@@ -110,16 +110,19 @@ export default function TitleContainer({
         })
     }
 
-    const clampInFlatList = () => {
-        if (flat) clampFlatTitle({ root: titleContainerRef.current, elementId, maxLines: flatMaxLines })
-    }
-
-    // Before paint, so a long title never shows at its full height first. A width change reaches
-    // `onTaskTitleLayout` only when the title's box changes size, which a cut title's box does.
-    const clampInFlatListRef = useRef(clampInFlatList)
-    clampInFlatListRef.current = clampInFlatList
-    useLayoutEffect(clampInFlatList)
-    useEffect(() => (flat ? subscribeToFontsLoaded(() => clampInFlatListRef.current()) : undefined), [flat])
+    // Before paint, so a long title never shows at its full height first. Asked on every render, but it
+    // only measures when the title's DOM changed (AT-3457). A width change reaches `onTaskTitleLayout`
+    // only when the title's box changes size, which a cut title's box does.
+    const getFlatTitle = () => ({ root: titleContainerRef.current, elementId, maxLines: flatMaxLines })
+    const getFlatTitleRef = useRef(getFlatTitle)
+    getFlatTitleRef.current = getFlatTitle
+    useLayoutEffect(() => {
+        if (flat) cutFlatTitleAfterRender(getFlatTitle())
+    })
+    useEffect(
+        () => (flat ? subscribeToFontsLoaded(() => cutFlatTitleInNextFrame(getFlatTitleRef.current())) : undefined),
+        [flat]
+    )
 
     const onTaskTitleLayout = ({ nativeEvent: { layout } }) => {
         titleHeightRef.current = layout.height

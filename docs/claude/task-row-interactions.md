@@ -605,10 +605,17 @@ How it works, and what to watch for:
   the same rows, sees `flat` too. `TaskPresentation` therefore computes its own value (not in the popup, not
   in My Day) and provides it again for its children; notes and chats check `inCommentPopup`. Anything new
   that is also drawn in a popup must do the same.
-- **Title cut:** two lines on narrow widths, one on desktop, by `clampFlatTitle` (a title is a wrapping row
+- **Title cut:** two lines on narrow widths, one on desktop, by `clampFlatTitles` (a title is a wrapping row
   of words and chips, so CSS line clamping does not apply). It runs before paint, on layout, and on
   `document.fonts` `loadingdone`: when the fonts arrive, the title can grow back to exactly the height
   reported last, and no layout event follows.
+- **The title cut costs one layout for the whole list, or none (AT-3457, 2027-01-01).** At first every row
+  undid, measured and cut its own title on every render. Each read after another row's write laid the whole page
+  out again, so a re-render of 120 rows took 1528ms instead of 360 (Chromium, 4x CPU throttling), on every
+  phone. Now a render asks `cutFlatTitleAfterRender`, which does nothing while the title's markup is what the
+  last cut left, and all titles of a commit go through one pass: undo all, read all, write all. Layout events
+  and fonts go through `cutFlatTitleInNextFrame`, because they arrive one task per row. Never measure the DOM
+  in a row's effect without dependencies.
 - **Info line:** the same tag components as elsewhere, made plain by `flatTaskRow.css`
   (`data-flat-info`). A chip whose colour is its message goes in `data-keep-pill` (merge status,
   routing, meeting review, suggested goal).

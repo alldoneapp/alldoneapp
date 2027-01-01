@@ -15,32 +15,20 @@ const restore = node => {
     if (node.dataset.titleCut) delete node.dataset.titleCut
 }
 
-/**
- * AT-3448: cuts a task title in the flat list after `maxLines` lines and ends it in "…"
- * (`data-title-cut`, popupTitle.css).
- *
- * A title is not one text but a wrapping row of words, links, mentions and chips (SocialText), so
- * CSS line clamping does not apply. Lines are read from where the items really are, not from a line
- * height, because a chip can make its line a little taller.
- *
- * `root` is the title's own container: the comment popup shows the same task with the same element
- * id. Every run first undoes the previous one, so it always measures the whole title and gives the
- * same answer again. Web only; returns whether the title was cut.
- */
-export const clampFlatTitle = ({ root, elementId, maxLines }) => {
-    if (typeof document === 'undefined' || !elementId || !root?.querySelectorAll) return false
+const findRow = ({ root, elementId }) => {
+    if (typeof document === 'undefined' || !elementId || !root?.querySelectorAll) return null
     const marker = Array.from(root.querySelectorAll('[id]')).find(node => node.id === elementId)
     const row = marker?.parentElement
-    if (!row?.getBoundingClientRect || !row.children) return false
+    return row?.getBoundingClientRect && row.children ? { row, marker } : null
+}
 
-    const items = Array.from(row.children)
-    items.forEach(restore)
-
+// What to hide and where the "…" goes, or null for a title that fits. Only reads.
+const readCut = ({ row, marker, maxLines }) => {
     const rowRight = row.getBoundingClientRect().right
     const drawn = []
     let line = 0
     let lineCenter = null
-    for (const node of items) {
+    for (const node of Array.from(row.children)) {
         if (node === marker) break
         const rect = node.getBoundingClientRect?.()
         if (!isDrawn(rect)) continue
@@ -49,7 +37,7 @@ export const clampFlatTitle = ({ root, elementId, maxLines }) => {
         lineCenter = center
         drawn.push({ node, line, right: rect.right })
     }
-    if (line < maxLines) return false
+    if (line < maxLines) return null
 
     const lastLine = maxLines - 1
     const kept = drawn.filter(
@@ -60,14 +48,91 @@ export const clampFlatTitle = ({ root, elementId, maxLines }) => {
                 (item.right <= rowRight - FLAT_TITLE_ELLIPSIS_WIDTH || drawn[index - 1]?.line !== lastLine))
     )
     const keptNodes = new Set(kept.map(item => item.node))
-    drawn.forEach(({ node }) => {
-        if (keptNodes.has(node)) return
-        node.style.display = 'none'
-        node.dataset.flatTitleHidden = 'true'
+    return {
+        hidden: drawn.map(({ node }) => node).filter(node => !keptNodes.has(node)),
+        last: kept[kept.length - 1]?.node,
+    }
+}
+
+// The titles as the last cut left them.
+const lastCuts = new WeakMap()
+
+/**
+ * AT-3448: cuts task titles in the flat list after `maxLines` lines and ends them in "…"
+ * (`data-title-cut`, popupTitle.css).
+ *
+ * A title is not one text but a wrapping row of words, links, mentions and chips (SocialText), so
+ * CSS line clamping does not apply. Lines are read from where the items really are, not from a line
+ * height, because a chip can make its line a little taller.
+ *
+ * `root` is the title's own container: the comment popup shows the same task with the same element
+ * id. Every run first undoes the previous one, so it always measures the whole title and gives the
+ * same answer again. Web only; returns for each title whether it was cut.
+ *
+ * AT-3457: all titles are undone, then all are read, then all are written. Title by title, each
+ * read after the previous one's write made the browser lay out the whole page again.
+ */
+export const clampFlatTitles = titles => {
+    const found = titles.map(title => {
+        const place = findRow(title)
+        return place && { ...place, maxLines: title.maxLines }
     })
-    const last = kept[kept.length - 1]
-    if (last?.node.dataset) last.node.dataset.titleCut = 'true'
-    return true
+    const rows = found.filter(Boolean)
+    rows.forEach(({ row }) => Array.from(row.children).forEach(restore))
+    rows.forEach(item => {
+        item.cut = readCut(item)
+    })
+    rows.forEach(({ row, maxLines, cut }) => {
+        cut?.hidden.forEach(node => {
+            node.style.display = 'none'
+            node.dataset.flatTitleHidden = 'true'
+        })
+        if (cut?.last?.dataset) cut.last.dataset.titleCut = 'true'
+        lastCuts.set(row, { maxLines, markup: row.innerHTML })
+    })
+    return found.map(item => !!item?.cut)
+}
+
+const isAsLastCut = title => {
+    const row = findRow(title)?.row
+    const last = row && lastCuts.get(row)
+    return !!last && last.maxLines === title.maxLines && last.markup === row.innerHTML
+}
+
+// By root, so a title asked for twice is cut once, with its latest values.
+const waiting = new Map()
+const cutWaiting = () => {
+    if (!waiting.size) return
+    const titles = [...waiting.values()]
+    waiting.clear()
+    clampFlatTitles(titles)
+}
+
+/**
+ * After a render: cuts the title before the browser paints, together with the other rows of the same
+ * commit. A row that rendered without touching its title costs no layout (AT-3457: most renders of a
+ * list are like that, and each one used to measure every title again).
+ */
+export const cutFlatTitleAfterRender = title => {
+    if (!title.root || isAsLastCut(title)) return
+    waiting.set(title.root, title)
+    queueMicrotask(cutWaiting)
+}
+
+let frame = null
+/**
+ * After the title's box or the fonts changed, so the same title may need another cut: in the next
+ * frame. These calls come one task per row, a microtask would not collect them.
+ */
+export const cutFlatTitleInNextFrame = title => {
+    if (!title.root) return
+    waiting.set(title.root, title)
+    if (frame === null) {
+        frame = requestAnimationFrame(() => {
+            frame = null
+            cutWaiting()
+        })
+    }
 }
 
 /**

@@ -152,6 +152,81 @@ describe('ShellInsetPainter', () => {
             list.remove()
         })
 
+        // AT-3457: the full measuring ran every 120ms during every animation and left 5 frames per second.
+        describe('while something keeps moving', () => {
+            const wait = ms => act(() => new Promise(resolve => setTimeout(resolve, ms)))
+            const addBox = () => document.body.appendChild(document.createElement('div'))
+            const move = (element, property = 'transform') => {
+                let step = 0
+                const write = () => {
+                    step++
+                    element.style[property] = property === 'transform' ? `translateX(${step}px)` : `${step}px`
+                }
+                write()
+                const timer = setInterval(write, 16)
+                return () => clearInterval(timer)
+            }
+            const renderPainter = async () => {
+                getSafeAreaInsets.mockReturnValue(DUO_OUTER_INSETS)
+                render(<ShellInsetPainter routeName={'Root'} />)
+                await wait(200)
+                sampleEdgeBands.mockClear()
+            }
+
+            it.each(['transform', 'width'])('samples only after an animated %s has stopped', async property => {
+                const box = addBox()
+                await renderPainter()
+                const stop = move(box, property)
+                await wait(400)
+                expect(sampleEdgeBands).not.toHaveBeenCalled()
+                stop()
+                await wait(200)
+                expect(sampleEdgeBands).toHaveBeenCalledTimes(2) // left and right, once
+                box.remove()
+            })
+
+            it('follows a drawer that has arrived although a spinner never stops', async () => {
+                const [spinner, drawer] = [addBox(), addBox()]
+                await renderPainter()
+                const stopSpinner = move(spinner)
+                await wait(1100)
+                const stopDrawer = move(drawer)
+                await wait(300)
+                expect(sampleEdgeBands).not.toHaveBeenCalled()
+                stopDrawer()
+                await wait(200)
+                expect(sampleEdgeBands).toHaveBeenCalledTimes(2)
+                stopSpinner()
+                spinner.remove()
+                drawer.remove()
+            })
+
+            it('waits for the animation that a change of the page has started', async () => {
+                const box = addBox()
+                await renderPainter()
+                box.appendChild(document.createElement('i'))
+                const stop = move(box)
+                await wait(400)
+                expect(sampleEdgeBands).not.toHaveBeenCalled()
+                stop()
+                await wait(200)
+                expect(sampleEdgeBands).toHaveBeenCalledTimes(2)
+                box.remove()
+            })
+
+            it('samples about once a second while the page itself keeps changing', async () => {
+                const box = addBox()
+                await renderPainter()
+                const timer = setInterval(() => box.appendChild(document.createElement('i')), 30)
+                await wait(700)
+                expect(sampleEdgeBands).not.toHaveBeenCalled()
+                await wait(600)
+                expect(sampleEdgeBands).toHaveBeenCalledTimes(2)
+                clearInterval(timer)
+                box.remove()
+            })
+        })
+
         it('samples again once the page settles after a change', async () => {
             getSafeAreaInsets.mockReturnValue(DUO_OUTER_INSETS)
             sampleEdgeBands.mockImplementation(({ side }) =>
