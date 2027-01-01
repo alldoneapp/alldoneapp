@@ -46,15 +46,14 @@ const task = { id: 'task-1', name: 'Some random text', userId, userIds: [], recu
 
 const dispatch = jest.fn()
 
-const createState = ({ isCheckedTaskItem = false, swipeDueDatePopupVisible = false } = {}) => ({
+const createState = ({ isCheckedTaskItem = false } = {}) => ({
     checkTaskItem: { id: isCheckedTaskItem ? task.id : '', isObserved: false },
-    showSwipeDueDatePopup: { visible: swipeDueDatePopupVisible },
 })
 
-const createStoreState = ({ isAnonymous = false, activeEditMode = false } = {}) => ({
+const createStoreState = ({ isAnonymous = false, activeEditMode = false, swipeDueDatePopupVisible = false } = {}) => ({
     activeEditMode,
     loggedUser: { isAnonymous, uid: userId, unlockedKeysByGuides: {} },
-    showSwipeDueDatePopup: { visible: false },
+    showSwipeDueDatePopup: { visible: swipeDueDatePopupVisible },
 })
 
 const renderTaskItem = (state = createState(), props = {}) => {
@@ -126,7 +125,8 @@ describe('TaskItem component', () => {
         })
 
         it('does nothing while the swipe due date popup is visible', () => {
-            const { tree, dismissibleRef } = renderTaskItem(createState({ swipeDueDatePopupVisible: true }))
+            const { tree, dismissibleRef } = renderTaskItem()
+            store.getState.mockReturnValue(createStoreState({ swipeDueDatePopupVisible: true }))
 
             const [dismissible] = tree.root.findAllByType('DismissibleItem')
             dismissible.props.defaultComponent.props.toggleModal()

@@ -13,11 +13,12 @@ import { clearUserOKRsHiddenInAllProjectsToday } from '../../../utils/backends/U
 import OKRItem, { OKREmptyItem } from './OKRItem'
 import { getOkrAllProjectsTodayKey, getOkrUserTimezone } from './okrHelper'
 import { useTaskHierarchy } from '../TaskHierarchy'
+import { NO_OKRS } from '../Utils/emptyLists'
 import { getOkrTodayOperation, getOkrTodayVisibilityValue } from '../../../redux/okrTodayVisibility'
 
 export default function OKRSection({ projectId, inAllProjects }) {
     const taskHierarchy = useTaskHierarchy()
-    const okrs = useSelector(state => state.okrsByProjectInTasks[projectId] || [])
+    const okrs = useSelector(state => state.okrsByProjectInTasks[projectId] || NO_OKRS)
     const loggedUser = useSelector(state => state.loggedUser)
     const currentUserId = useSelector(state => state.currentUser.uid)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)

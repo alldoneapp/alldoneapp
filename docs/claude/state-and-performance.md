@@ -48,6 +48,22 @@ mount, tab switches and unrelated store churn. Pinned by
 `components/GoalsView/GoalsViewAllProjectsPerformance.test.js`,
 `goalsBoardWrites.test.js` and `goalsBoardSelectors.test.js`.
 
+**A task row renders only for what concerns it (AT-3457).** Until then every small action (an editor or popup
+opening, a write to the user document, a new focus task) rendered all rows of the board: with 120 tasks at
+4x CPU throttling 330–390 ms, now 15–100 ms. `ParentTaskContainer` is a `memo`; what keeps that working:
+
+- A row selects an answer about itself (`state.lastTaskAddedId === task.id`), never the raw value, and never
+  the whole `loggedUser`. A value that only a handler needs is read there with `store.getState()`.
+- No new object or array as a prop or selector result: `NO_SUBTASKS` / `NO_OKRS` in `Utils/emptyLists.js`
+  instead of `|| []`.
+- `'Store logged user'` keeps the reference of every user field that is equal to before.
+- Rows look up people, workflows, assistants and guide rights in the store WITHOUT subscribing
+  (`TasksHelper.getTaskOwner` and others). `taskRowProjectData.js` renders them when something they show has
+  changed. A new lookup of that kind in a row must be added there, or the row goes stale.
+- `RowSwipeable` subscribes to `activeEditMode` itself, so the row's content is left alone.
+
+Pinned by `taskRowRenders.test.js`, `taskRowProjectData.test.js`, `RowSwipeable.test.js` and `store.test.js`.
+
 **Known remaining cost in the Goals board, not yet fixed:** `MilestoneStatistics` opens a
 live `items/{projectId}/tasks` listener per milestone header to render one
 `N Tasks · N Story Points` line, and the "Someday"/backlog header passes a milestone

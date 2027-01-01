@@ -40,6 +40,24 @@ import { PROJECT_TYPE_ARCHIVED } from '../../components/SettingsView/ProjectsSet
 import { SET_OKR_TODAY_OPERATION, getOkrTodayOperation } from '../../redux/okrTodayVisibility'
 
 describe('Redux Reducers', () => {
+    it('keeps the references of user fields that did not change (AT-3457)', () => {
+        const user = { uid: 'user-1', gold: 1, projectIds: ['p1'], unlockedKeysByGuides: { guide: ['key'] } }
+        const first = theReducer(initialState, storeLoggedUser(user)).loggedUser
+        const copy = JSON.parse(JSON.stringify({ ...user, gold: 2, projectIds: ['p1', 'p2'] }))
+        const second = theReducer({ ...initialState, loggedUser: first }, storeLoggedUser(copy)).loggedUser
+
+        expect(second.unlockedKeysByGuides).toBe(first.unlockedKeysByGuides)
+        expect(second.realTemplateProjectIds).toBe(first.realTemplateProjectIds)
+        expect(second.gold).toBe(2)
+        expect(second.projectIds).toEqual(['p1', 'p2'])
+    })
+
+    it('drops user fields that are gone from the document', () => {
+        const loggedUser = { uid: 'user-1', inFocusTaskId: 'task-1' }
+        const next = theReducer({ ...initialState, loggedUser }, storeLoggedUser({ uid: 'user-1' })).loggedUser
+        expect('inFocusTaskId' in next).toBe(false)
+    })
+
     it('retains the exact red chat message identity for assistant previews without changing badge counts', () => {
         const notification = {
             chatId: 'task1',

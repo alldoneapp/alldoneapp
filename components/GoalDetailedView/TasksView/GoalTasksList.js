@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux'
 
 import DroppableTaskList from '../../DragSystem/DroppableTaskList'
 import ParentTaskContainer from '../../TaskListView/ParentTaskContainer'
+import { NO_SUBTASKS } from '../../TaskListView/Utils/emptyLists'
 import { CALENDAR_TASK_INDEX } from '../../../utils/backends/Tasks/openGoalTasks'
 import { sortTasksByPriority } from '../../../utils/TaskPriority'
 
@@ -36,7 +37,7 @@ export default function GoalTasksList({
                 />
             ) : (
                 sortedTaskList.map(task => {
-                    const subtaskList = goalOpenSubtasksByParent[task.id] ? goalOpenSubtasksByParent[task.id] : []
+                    const subtaskList = goalOpenSubtasksByParent[task.id] || NO_SUBTASKS
 
                     return (
                         <ParentTaskContainer

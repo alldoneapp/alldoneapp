@@ -36,7 +36,6 @@ export default function TaskItem({
     const isCheckedTaskItem = useSelector(
         state => state.checkTaskItem.id === task.id && state.checkTaskItem.isObserved === !!isObservedTask
     )
-    const showSwipeDueDatePopup = useSelector(state => state.showSwipeDueDatePopup)
     const postponeMotionEnabled = inTodayOpenList && !task.isSubtask && !task.parentId && !isActiveOrganizeMode
     const { rowStyle } = useTaskPostponeMotion({
         enabled: postponeMotionEnabled,
@@ -47,7 +46,7 @@ export default function TaskItem({
     })
 
     const toggleModal = () => {
-        if (!showSwipeDueDatePopup.visible) dismissibleRef.current.toggleModal()
+        if (!store.getState().showSwipeDueDatePopup.visible) dismissibleRef.current.toggleModal()
     }
 
     const toggleSubTaskIndicator = value => {

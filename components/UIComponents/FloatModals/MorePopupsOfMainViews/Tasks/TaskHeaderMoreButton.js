@@ -28,6 +28,7 @@ import ProjectGroupingModalItems from './ProjectGroupingModalItems'
 import { openProjectWiki } from '../../../../WikiView/wikiLinks'
 import RunOutOfGoldAssistantModal from '../../../../ChatsView/ChatDV/EditorView/BotOption/RunOutOfGoldAssistantModal'
 import useRageMode from '../../../../RageMode/useRageMode'
+import { NO_OKRS } from '../../../../TaskListView/Utils/emptyLists'
 
 export default function TaskHeaderMoreButton({
     projectIdOverride,
@@ -50,7 +51,7 @@ export default function TaskHeaderMoreButton({
               : null
     })
     const projectId = projectIdOverride !== undefined ? projectIdOverride : selectedProjectId
-    const projectOKRs = useSelector(state => (projectId ? state.okrsByProjectInTasks[projectId] || [] : []))
+    const projectOKRs = useSelector(state => (projectId && state.okrsByProjectInTasks[projectId]) || NO_OKRS)
     // Organize / Select all act on the "Today" section of this project's task list. The date-section
     // store is keyed by `projectId + userId` and each section carries its own date string, so we find
     // the index of the section whose date is TODAY_DATE. -1 means the list isn't loaded yet / no today

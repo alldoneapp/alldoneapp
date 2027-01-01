@@ -254,6 +254,8 @@ export default function MainSection({
             }
         }
 
+        // Without this, every task snapshot rendered the section a second time.
+        if (!tmpGoalIdsToRemove.length) return
         setTmpGoalsById(state => {
             const newState = { ...state }
             tmpGoalIdsToRemove.forEach(goalId => {

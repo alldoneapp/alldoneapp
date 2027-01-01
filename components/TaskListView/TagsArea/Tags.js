@@ -71,7 +71,11 @@ export default function Tags({
     const taskViewToggleIndex = useSelector(state => state.taskViewToggleIndex)
     const selectedProjectIndex = useSelector(state => state.selectedProjectIndex)
     const inBacklinksView = useSelector(state => state.inBacklinksView)
-    const loggedUser = useSelector(state => state.loggedUser)
+    const loggedUserId = useSelector(state => state.loggedUser.uid)
+    const showAllProjectsByTime = useSelector(state => state.loggedUser.showAllProjectsByTime)
+    const ownerIsWorkstream = task.userId.startsWith(WORKSTREAM_ID_PREFIX)
+    // Not the whole user for every row: that document changes all the time (AT-3457).
+    const workstreamOwner = useSelector(state => (ownerIsWorkstream ? state.loggedUser : null))
     const currentUserId = useSelector(state => state.currentUser.uid)
     const selectedTab = useSelector(state => state.selectedNavItem)
     const smallScreenNavigation = useSelector(state => state.smallScreenNavigation)
@@ -82,25 +86,19 @@ export default function Tags({
 
     const inMyDayOpenTab = checkIfInMyDayOpenTab(
         selectedProjectIndex,
-        loggedUser.showAllProjectsByTime,
+        showAllProjectsByTime,
         route,
         selectedSidebarTab,
         taskViewToggleIndex
     )
 
     const inMyDayAndNotSubtask =
-        checkIfInMyDay(
-            selectedProjectIndex,
-            loggedUser.showAllProjectsByTime,
-            route,
-            selectedSidebarTab,
-            taskViewToggleIndex
-        ) && !task.isSubtask
+        checkIfInMyDay(selectedProjectIndex, showAllProjectsByTime, route, selectedSidebarTab, taskViewToggleIndex) &&
+        !task.isSubtask
 
     const inGoalLinkedTasksView = selectedTab === DV_TAB_GOAL_LINKED_TASKS
 
-    const ownerIsWorkstream = task.userId.startsWith(WORKSTREAM_ID_PREFIX)
-    const taskOwner = ownerIsWorkstream ? loggedUser : TasksHelper.getTaskOwner(task.userId, projectId)
+    const taskOwner = ownerIsWorkstream ? workstreamOwner : TasksHelper.getTaskOwner(task.userId, projectId)
 
     const navigateToDv = () => {
         const path = getDvMainTabLink(projectId, task.id, 'tasks')
@@ -155,7 +153,7 @@ export default function Tags({
 
     const inBacklog = task.dueDate === Number.MAX_SAFE_INTEGER
 
-    const loggedUserIsTaskOwner = loggedUser.uid === task.userId
+    const loggedUserIsTaskOwner = loggedUserId === task.userId
     const loggedUserCanUpdateObject =
         loggedUserIsTaskOwner || !ProjectHelper.checkIfLoggedUserIsNormalUserInGuide(projectId)
 

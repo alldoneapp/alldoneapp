@@ -4,6 +4,7 @@ import moment from 'moment'
 
 import DateHeader from '../Header/DateHeader'
 import ParentTaskContainer from '../ParentTaskContainer'
+import { NO_SUBTASKS } from '../Utils/emptyLists'
 import { flatListStyles, useFlatList } from '../flatList'
 
 export default function DoneTasksByDate({
@@ -38,15 +39,8 @@ export default function DoneTasksByDate({
                 projectId={projectId}
             />
             {taskList.map(task => {
-                const subtaskList = subtaskByTask[task.id] ? subtaskByTask[task.id] : []
-                return (
-                    <ParentTaskContainer
-                        key={task.id}
-                        task={task}
-                        projectId={projectId}
-                        subtaskList={subtaskList ? subtaskList : []}
-                    />
-                )
+                const subtaskList = subtaskByTask[task.id] || NO_SUBTASKS
+                return <ParentTaskContainer key={task.id} task={task} projectId={projectId} subtaskList={subtaskList} />
             })}
         </View>
     ) : null
