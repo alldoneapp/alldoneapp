@@ -308,6 +308,10 @@ anyone else. Rules for the window before that answer:
   `alldone.optimisticBootRejected` keeps this tab from trying again (no reload loop).
 - `runHttpsCallableFunction` awaits `whenOptimisticSessionSettled()` (a callable sent before
   would carry no ID token); deferred startup work waits for `authSettled` in `AppContent`.
+- Never wait for a Firestore answer while the session is pending: it cannot come. The two boot budgets
+  in `loggedUserHelper.js` (user refresh, default assistant; 250 ms each) therefore only run in other
+  boots. They used to run out on every optimistic start, half a second in which nothing could
+  happen (AT-3457). The loads still start and apply when Auth has answered.
 - The connection chip shows a non-tappable "Syncing" pill while the session is pending.
 - Per-device kill switch: localStorage `alldone.optimisticBoot` = `off`.
 - Still waits for Auth: a project deep link (its route bundle is awaited for URL resolution, up to

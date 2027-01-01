@@ -304,14 +304,15 @@ const appendDynamicVar = (varName, lightValue, darkValue, { popupKeepsLight = tr
         style.id = ALPHA_STYLE_ELEMENT_ID
         document.head.appendChild(style)
     }
-    style.appendChild(
-        document.createTextNode(
-            `:root{${varName}:${lightValue};}:root[data-theme="dark"]{${varName}:${darkValue};}` +
-                (popupKeepsLight
-                    ? darkPopupScope(`${varName}:${lightValue};`) + darkPagePaletteScope(`${varName}:${darkValue};`)
-                    : '')
-        )
-    )
+    // Rules, not text: the browser reads the whole element again for every text added to it, and the
+    // app's stylesheets ask for a hundred variants while it starts (AT-3457).
+    const { sheet } = style
+    ;[
+        `:root{${varName}:${lightValue};}`,
+        `:root[data-theme="dark"]{${varName}:${darkValue};}`,
+        popupKeepsLight && darkPopupScope(`${varName}:${lightValue};`),
+        popupKeepsLight && darkPagePaletteScope(`${varName}:${darkValue};`),
+    ].forEach(rule => rule && sheet.insertRule(rule, sheet.cssRules.length))
 }
 
 const hexToRgba = (hex, alpha) => {
