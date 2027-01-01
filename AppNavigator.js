@@ -5,18 +5,8 @@ import { useSelector } from 'react-redux'
 import store from './redux/store'
 import NavigationService from './utils/NavigationService'
 import RootView from './components/RootView/RootView'
+import { createLazyScreen } from './components/LazyScreen/LazyScreen'
 import LoginScreen from './components/LoginScreen/LoginScreen'
-import TaskDetailedView from './components/TaskDetailedView/TaskDetailedView'
-import UserDetailedView from './components/UserDetailedView/UserDetailedView'
-import ContactDetailedView from './components/ContactDetailedView/ContactDetailedView'
-import ProjectDetailedView from './components/ProjectDetailedView/ProjectDetailedView'
-import GoalDetailedView from './components/GoalDetailedView/GoalDetailedView'
-import PrivateResourcePage from './components/PrivateResource/PrivateResourcePage'
-import PaymentSuccessPage from './components/PaymentSuccess/PaymentSuccessPage'
-import AppAuthPage from './components/AppAuth/AppAuthPage'
-import OnboardingView from './components/Onboarding/OnboardingView'
-import WhatsAppOnboarding from './components/Onboarding/WhatsAppOnboarding'
-import MeetingBookingPage from './components/MeetingBooking/MeetingBookingPage'
 import NoteMaxLengthModal from './components/UIComponents/FloatModals/NoteMaxLengthModal'
 import {
     hideWebSideBar,
@@ -31,14 +21,8 @@ import {
     toggleSidebarDocked,
 } from './redux/actions'
 import DismissibleModal from './components/UIComponents/DismissibleModal'
-import SettingsView from './components/SettingsView/SettingsView'
 import { notifyClickObservers } from './utils/Observers'
 import NoteChangedNotificationModal from './components/UIComponents/FloatModals/NoteChangedNotificationModal'
-import NotesDetailedView from './components/NotesView/NotesDV/NotesDetailedView'
-import ChatDetailedView from './components/ChatsView/ChatDetailedView'
-import SkillDetailedView from './components/SkillDetailedView/SkillDetailedView'
-import AdminPanelView from './components/AdminPanel/AdminPanelView'
-import AssistantDetailedView from './components/AssistantDetailedView/AssistantDetailedView'
 import { scrollDocumentToTop } from './utils/scrollUtils'
 import { startVirtualKeyboardViewport } from './utils/virtualKeyboard'
 import { installEscapeStack } from './utils/escapeStack'
@@ -58,6 +42,25 @@ import { getResponsiveLayoutState } from './utils/responsiveLayout'
 import { isAnnaMode } from './utils/annaMode'
 import { EmbeddedToolWindowScreen } from './components/UIComponents/FloatModals/IframeModal/EmbeddedToolWindow'
 import { EMBEDDED_TOOL_WINDOW_ROUTE } from './utils/embeddedToolWindowUrl'
+
+// Loaded when first opened, so they cost nothing at start (docs/claude/state-and-performance.md).
+const TaskDetailedView = createLazyScreen('TaskDetailedView')
+const UserDetailedView = createLazyScreen('UserDetailedView')
+const ContactDetailedView = createLazyScreen('ContactDetailedView')
+const ProjectDetailedView = createLazyScreen('ProjectDetailedView')
+const GoalDetailedView = createLazyScreen('GoalDetailedView')
+const PrivateResourcePage = createLazyScreen('PrivateResourcePage')
+const PaymentSuccessPage = createLazyScreen('PaymentSuccessPage')
+const AppAuthPage = createLazyScreen('AppAuthPage')
+const OnboardingView = createLazyScreen('OnboardingView')
+const WhatsAppOnboarding = createLazyScreen('WhatsAppOnboarding')
+const MeetingBookingPage = createLazyScreen('MeetingBookingPage')
+const SettingsView = createLazyScreen('SettingsView')
+const NotesDetailedView = createLazyScreen('NotesDetailedView')
+const ChatDetailedView = createLazyScreen('ChatDetailedView')
+const SkillDetailedView = createLazyScreen('SkillDetailedView')
+const AdminPanelView = createLazyScreen('AdminPanelView')
+const AssistantDetailedView = createLazyScreen('AssistantDetailedView')
 
 const getCurrentResponsiveLayout = (width, underStrip) => {
     const { loggedUser, route } = store.getState()

@@ -2887,6 +2887,7 @@
     "App sign-in failed": "App sign-in failed",
     "Something went wrong while connecting the app to your account": "Something went wrong while connecting the app to your account.",
     "Try again": "Try again",
+    "Screen could not be loaded": "This screen could not be loaded. Check your connection and try again.",
     "Full search indexing": "Full search indexing",
     "Admin adjustment": "Admin adjustment",
     "Gold refund": "Gold refund",

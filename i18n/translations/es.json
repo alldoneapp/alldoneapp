@@ -2859,6 +2859,7 @@
     "App sign-in failed": "Error al iniciar sesión en la app",
     "Something went wrong while connecting the app to your account": "Algo salió mal al conectar la app con tu cuenta.",
     "Try again": "Intentar de nuevo",
+    "Screen could not be loaded": "No se pudo cargar esta pantalla. Comprueba tu conexión e inténtalo de nuevo.",
     "Full search indexing": "Indexación de búsqueda completa",
     "Admin adjustment": "Ajuste del administrador",
     "Gold refund": "Reembolso de oro",

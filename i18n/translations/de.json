@@ -2445,6 +2445,7 @@
     "App sign-in failed": "App-Anmeldung fehlgeschlagen",
     "Something went wrong while connecting the app to your account": "Beim Verbinden der App mit deinem Konto ist ein Fehler aufgetreten.",
     "Try again": "Erneut versuchen",
+    "Screen could not be loaded": "Dieser Bereich konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
     "Full search indexing": "Vollständige Suchindexierung",
     "Admin adjustment": "Admin-Anpassung",
     "Gold refund": "Gold-Rückerstattung",
