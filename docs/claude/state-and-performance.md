@@ -188,9 +188,27 @@ steps):
     - still in the boot bundle: chart.js (~195 KB, only Statistics and chat chart cards), Firestore and
       auth, yjs, a **second moment + moment-timezone 0.6.3** pulled from `functions/node_modules` by
       the shared calendar/recurrence helpers (an alias is not safe: the app runs moment-timezone
-      0.5.34, and two versions would patch one moment), and ~7.7 MB of app code with no route-level
-      splitting. Source-map attribution per package is approximate (unmapped spans get counted to the
+      0.5.34, and two versions would patch one moment), and the app code of the task board, the
+      assistant and the global dialogs (the other screens left it, see below). Source-map attribution per package is approximate (unmapped spans get counted to the
       preceding module); trust the chunk file sizes.
+
+**Screens load on demand (2027-01-01).** Everything except the task board, the login screen and the
+assistant is a file of its own, loaded when it is first opened: 17 screens of `AppNavigator.js` and
+the 7 other sections of `MainViewsContainer.js`, through `components/LazyScreen/`. Start files 12.5 →
+10.3 MB; on a phone-size Chromium with 4x CPU throttling the main script runs ~1015 → ~795 ms and the
+first content comes at ~1220 → ~980 ms (a public booking page: ~1180 → ~945 ms).
+
+- A new screen gets a loader in `screenLoaders.js` and `createLazyScreen(name)` where it is rendered.
+  **One static import of a screen anywhere puts all of it back into the start bundle**, with no
+  visible sign; `LazyScreen.test.js` fails on that. Helpers a screen shares with the start belong in a
+  file of their own.
+- `preloadScreens()` (AppContent) gets the screens people open from the task board once its data has
+  settled, one after the other while the browser is idle, so opening one does not wait. A screen that
+  is loaded renders in its first pass, like a static import. The service worker precaches all of them.
+- A failed load shows a message with "Try again" and retries by itself when the connection is back. A
+  second failure while online means a release removed the file: the button then reloads into it.
+- Still in the start bundle only because a global dialog imports it: the note editor
+  (`RichCommentModal`) and the calendar (`DueDateModal`), together ~1.2 MB of source.
 
 **Per-item listeners and dead watcher entries.** `watchVmSessionStatus` now shares one Firestore
 listener per `vmSessions` document between `TaskFiltersLine` and every row's

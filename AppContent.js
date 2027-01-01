@@ -10,6 +10,7 @@ import {
 } from './redux/actions'
 import store from './redux/store'
 import LoadingScreen from './components/LoadingScreen'
+import { preloadScreens } from './components/LazyScreen/LazyScreen'
 import {
     beginOptimisticSession,
     confirmOptimisticSession,
@@ -552,6 +553,12 @@ export default function AppContent() {
     useEffect(() => {
         if (!loggedIn || !processedInitialURL || !deferredStartupWorkReady) return
         warmTypesenseSearchCredentials()
+    }, [deferredStartupWorkReady, loggedIn, processedInitialURL])
+
+    // Screens are not part of the start bundle; get the common ones once the task board is done.
+    useEffect(() => {
+        if (!loggedIn || !processedInitialURL || !deferredStartupWorkReady) return undefined
+        return preloadScreens()
     }, [deferredStartupWorkReady, loggedIn, processedInitialURL])
 
     useEffect(() => {

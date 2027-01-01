@@ -2,11 +2,8 @@ import React, { useContext } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { useSelector } from 'react-redux'
 
+import { createLazyScreen } from '../LazyScreen/LazyScreen'
 import MainTasksView from '../TaskListView/MainTasksView'
-import ContactsView from '../ContactsView/ContactsView'
-import GoalsView from '../GoalsView/GoalsView'
-import RootViewFeedsGlobalProject from '../Feeds/RootViewFeedsGlobalProject'
-import NotesView from '../NotesView/NotesView'
 import {
     DV_TAB_ROOT_CONTACTS,
     DV_TAB_ROOT_GOALS,
@@ -17,9 +14,6 @@ import {
     DV_TAB_ROOT_WIKI,
     DV_TAB_ROOT_ARTIFACTS,
 } from '../../utils/TabNavigationConstants'
-import ChatsView from '../ChatsView/ChatsView'
-import WikiView from '../WikiView/WikiView'
-import ArtifactsView from '../ArtifactsView/ArtifactsView'
 import CustomScrollView from '../UIControls/CustomScrollView'
 import useCollapsibleSidebar from '../SidebarMenu/Collapsible/UseCollapsibleSidebar'
 import { SIDEBAR_MENU_COLLAPSED_WIDTH } from '../styles/global'
@@ -34,6 +28,15 @@ import useWindowSize from '../../utils/useWindowSize'
 import FloatingAddTaskButton from '../TaskListView/FloatingAddTaskButton'
 import ChatsEmailConnectionStatus from '../ChatsView/ChatsEmailConnectionStatus'
 import { isSectionsTopSidebarNavigation } from '../../utils/SidebarNavigationModes'
+
+// The task board is the start screen; the other sections load when first opened.
+const ContactsView = createLazyScreen('ContactsView')
+const GoalsView = createLazyScreen('GoalsView')
+const RootViewFeedsGlobalProject = createLazyScreen('RootViewFeedsGlobalProject')
+const NotesView = createLazyScreen('NotesView')
+const ChatsView = createLazyScreen('ChatsView')
+const WikiView = createLazyScreen('WikiView')
+const ArtifactsView = createLazyScreen('ArtifactsView')
 
 // AT-3121: the All projects screens that start with AllProjectsLine. In the "Anna on top" sidebar that
 // line carries the section card below itself, as a project's line does, so it is not drawn above.
