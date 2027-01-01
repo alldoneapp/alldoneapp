@@ -192,7 +192,12 @@ Older plans and audits also live in the repo root (`*_PLAN.md`, `TYPESENSE_MIGRA
   the GitHub environments `production` and `staging`.
 - GitHub Actions (`.github/workflows/ci.yml`): `develop` deploys to staging (`alldonestaging`),
   `main` to production (`alldonealeph`). Staging deploys only from `develop`. Nothing deploys
-  unless the repository variable `DEPLOYS_ENABLED` is `true`; until then GitLab (`master`) does.
+  unless the repository variable `DEPLOYS_ENABLED` is `true` (on since 2026-12-31; GitLab no longer deploys).
+- **Direct push or pull request to `main`**: both deploy production once the tests pass. Push small,
+  clear changes directly (texts, small fixes, docs) after running the tests that cover them. Open a
+  pull request for larger changes, Firestore/Storage rules, payments, sign-in and access, CI and
+  deploy scripts, and for everything built in a VM run. When in doubt, open a pull request. GitHub
+  does not enforce this; it only refuses force pushes to `main` and deleting it.
 - That GitHub repository (`alldoneapp/alldoneapp`) is public: branches, commit messages, pull request
   texts and job logs too. No customer names, personal data or keys in any of them.
 - Firestore rules are live only after the job `deploy-firestore-rules` publishes them; Storage
