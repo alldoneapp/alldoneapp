@@ -298,7 +298,7 @@ Pinned by `ChatsItem.test.js`, `openSidebarChats.test.js` and `TasksBoards.test.
 Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
 `isSectionsTopSidebarNavigation`, names from its first version, which had the sections fixed at the top.
 
-- **Only navigation (AT-3281, 2026-12-14, decided with the user)**: the Settings row
+- **Only navigation (AT-3281, 2026-12-14, decided with the user; see the people variant below)**: the Settings row
   (`Properties/SidebarNavigation.js`), its writer `setUserSidebarNavigationMode` and the four
   translation keys are gone. `getSidebarNavigationMode` in `utils/SidebarNavigationModes.js` resolves
   every stored value (missing, invalid, the retired `'simple'` / `'advanced'`, `'sectionsTop'`) to
@@ -314,6 +314,16 @@ Sidebar navigation; "Anna on top" is stored as `'sectionsTop'` and read through
   a separate cleanup. Read the mode only through `getSidebarNavigationMode` / the
   `is…SidebarNavigation` helpers, never compare the raw value. Pinned by
   `utils/SidebarNavigationModes.test.js` and `browser-tests/at3281/`.
+- **People variant (AT-3465, 2027-01-02, asked for by the user as a variant to try)**: Settings → "Sidebar shows"
+  (`Properties/SidebarContent.js`, writer `setUserSidebarNavigationMode`) offers Sections (the default,
+  stored as `'sectionsTop'`) and Team & assistants (`'people'`). `'people'` is "Anna on top" in every
+  other respect: `isSectionsTopSidebarNavigation` is true for it, and only the rows under a project ask
+  for `isPeopleSidebarNavigation`. The selected project then lists its members and assistants
+  (`TasksBoards`, without contacts and workstreams, cut off by "Max users in sidebar") and its settings
+  row; All projects has only the general settings row. The sections are switched in the row above the
+  lists. A person's row opens their open tasks and is marked only while tasks or goals are on screen
+  (`Items/Common/useBoardHighlight.js`). Pinned by the tests next to these files and
+  `browser-tests/sidebar-people`. An old client ignores the value and shows the sections.
 - **History (AT-3122, 2026-11-23)**: the default became "Anna on top" (it was simple) and the value
   was written only by the Settings pick, never stamped into user documents.
 

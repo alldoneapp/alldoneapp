@@ -3,9 +3,15 @@
 // 'sectionsTop', the name of its first version (sections fixed on top).
 export const SIDEBAR_NAVIGATION_SECTIONS_TOP = 'sectionsTop'
 
-// AT-3281 (2026-12-14): "Anna on top" is the only navigation of every account. Settings no longer
-// offers a choice, and every stored `users/{uid}.sidebarNavigationMode` resolves to it at runtime:
-// missing, invalid and the retired picks below alike. No migration (decided with the user): the
+// The people variant of "Anna on top" (AT-3465, 2027-01-02): the selected project unfolds its team members and
+// assistants instead of its sections, which stay in the row above the lists. Everything else is "Anna on
+// top", so `isSectionsTopSidebarNavigation` is true for it too; only what the sidebar lists under a
+// project asks for `isPeopleSidebarNavigation`. Picked in Settings ("Sidebar shows").
+export const SIDEBAR_NAVIGATION_PEOPLE = 'people'
+
+// AT-3281 (2026-12-14): "Anna on top" is the navigation of every account, with its sections unless the
+// people variant is picked. Every other stored `users/{uid}.sidebarNavigationMode` resolves to it at
+// runtime: missing, invalid and the retired picks below alike. No migration (decided with the user): the
 // stored values stay as they are and are simply no longer honoured, so an old client that still
 // writes one cannot bring a removed mode back for a current client.
 export const DEFAULT_SIDEBAR_NAVIGATION_MODE = SIDEBAR_NAVIGATION_SECTIONS_TOP
@@ -22,10 +28,10 @@ export const LEGACY_SIDEBAR_NAVIGATION_ADVANCED = 'advanced'
 export const SIDEBAR_NAVIGATION_SIMPLE = 'sharedLinkSimple'
 
 // The mode in effect for a logged user's `sidebarNavigationMode`: the shared-link simple sidebar for
-// anonymous viewers, "Anna on top" for everyone else, whatever is stored.
+// anonymous viewers, the people variant where picked, "Anna on top" with its sections for everyone else.
 export const getSidebarNavigationMode = sidebarNavigationMode => {
-    return sidebarNavigationMode === SIDEBAR_NAVIGATION_SIMPLE
-        ? SIDEBAR_NAVIGATION_SIMPLE
+    return [SIDEBAR_NAVIGATION_SIMPLE, SIDEBAR_NAVIGATION_PEOPLE].includes(sidebarNavigationMode)
+        ? sidebarNavigationMode
         : DEFAULT_SIDEBAR_NAVIGATION_MODE
 }
 
@@ -33,6 +39,11 @@ export const isSimpleSidebarNavigation = sidebarNavigationMode => {
     return getSidebarNavigationMode(sidebarNavigationMode) === SIDEBAR_NAVIGATION_SIMPLE
 }
 
+// "Anna on top", in both its variants.
 export const isSectionsTopSidebarNavigation = sidebarNavigationMode => {
-    return getSidebarNavigationMode(sidebarNavigationMode) === SIDEBAR_NAVIGATION_SECTIONS_TOP
+    return !isSimpleSidebarNavigation(sidebarNavigationMode)
+}
+
+export const isPeopleSidebarNavigation = sidebarNavigationMode => {
+    return getSidebarNavigationMode(sidebarNavigationMode) === SIDEBAR_NAVIGATION_PEOPLE
 }

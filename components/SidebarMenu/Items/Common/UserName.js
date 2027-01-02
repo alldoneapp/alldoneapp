@@ -4,13 +4,13 @@ import { useSelector } from 'react-redux'
 
 import styles from '../../../styles/global'
 import { getUserItemTheme } from '../../Themes'
+import useBoardHighlight from './useBoardHighlight'
 
 export default function UserName({ userId, name, containerStyle }) {
     const themeName = useSelector(state => state.loggedUser.themeName)
-    const currentUserId = useSelector(state => state.currentUser.uid)
 
     const theme = getUserItemTheme(themeName)
-    const highlight = currentUserId === userId
+    const highlight = useBoardHighlight(userId)
 
     return (
         <Text

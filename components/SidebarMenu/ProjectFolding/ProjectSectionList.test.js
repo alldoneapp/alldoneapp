@@ -141,8 +141,28 @@ describe('ProjectSectionList', () => {
         expect(rowsWithMarks('ROOT_TASKS', 'sectionsTop', 'ROOT_TASKS', { shared: true })).not.toContain('---')
     })
 
-    it('unfolds nothing while Anna is alone on screen', () => {
+    // The people variant: TasksBoards (mocked here) in place of the sections, the settings still last.
+    it.each(['ROOT_TASKS', 'ROOT_NOTES', 'ROOT_WIKI'])(
+        'in the people variant lists the people instead of the sections (%s)',
+        tab => {
+            expect(rowsWithMarks(tab, 'people')).toEqual(['people under tasks', 'section:Project Settings'])
+        }
+    )
+
+    it('in the people variant marks the settings on their screen and leaves them out for a guest', () => {
+        expect(rowsWithMarks('ProjectDetailedView', 'people', 'ROOT_TASKS')).toEqual([
+            'people under tasks',
+            'section:Project Settings *',
+        ])
+        expect(rowsWithMarks('ROOT_TASKS', 'people', 'ROOT_TASKS', { shared: true })).toEqual(['people under tasks'])
+    })
+
+    it('in the people variant leaves only the general settings under All projects', () => {
+        expect(rowsWithMarks('ROOT_TASKS', 'people', 'ROOT_TASKS', { allProjects: true })).toEqual(['section:Settings'])
+    })
+
+    it.each(['sectionsTop', 'people'])('unfolds nothing while Anna is alone on screen (%s)', mode => {
         mockAnnaAlone = true
-        expect(rows('ROOT_TASKS', 'sectionsTop')).toEqual([])
+        expect(rows('ROOT_TASKS', mode)).toEqual([])
     })
 })

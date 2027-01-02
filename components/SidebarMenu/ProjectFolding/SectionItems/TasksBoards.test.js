@@ -118,6 +118,43 @@ describe('TasksBoards', () => {
         }
     )
 
+    describe('in the people variant', () => {
+        beforeEach(() => {
+            mockState.loggedUser.sidebarNavigationMode = 'people'
+            mockState.projectContacts = { p1: [{ uid: 'customer', recorderUserId: 'me', openTasksAmount: 2 }] }
+            mockState.projectWorkstreams = { p1: [{ uid: 'ws@default' }] }
+            mockState.projectAssistants = { p1: [{ uid: 'cto', temperature: 'TEMPERATURE_NORMAL' }] }
+            mockState.globalAssistants = [
+                { uid: 'anna', temperature: 'TEMPERATURE_NORMAL' },
+                { uid: 'elsewhere', temperature: 'TEMPERATURE_NORMAL' },
+            ]
+        })
+        afterEach(() => {
+            mockState.loggedUser.sidebarNavigationMode = 'sharedLinkSimple'
+            mockState.projectContacts = {}
+            mockState.projectWorkstreams = {}
+            mockState.projectAssistants = {}
+            mockState.globalAssistants = []
+        })
+
+        it('lists only the members and the assistants of the project', () => {
+            expect(rows(mount({ globalAssistantIds: ['anna'] }))).toEqual([
+                'user:me',
+                'user:derek',
+                'user:luis',
+                'assistant:anna',
+                'assistant:cto',
+            ])
+        })
+
+        it('counts only them for "show more"', () => {
+            mockState.loggedUser.numberUsersSidebar = 4
+            expect(rows(mount())).not.toContain('show more')
+            mockState.loggedUser.numberUsersSidebar = 3
+            expect(rows(mount())).toEqual(['user:me', 'user:derek', 'user:luis', 'show more'])
+        })
+    })
+
     it('has no wiki and no chats row for a guest of a shared project', () => {
         const guestRows = rows(mount({ isShared: true }))
         expect(guestRows).not.toContain('wiki:p1')

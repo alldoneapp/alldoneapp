@@ -24,6 +24,7 @@ import useOnHover from '../../../hooks/UseOnHover'
 import UserData from './Common/UserData'
 import Indicator from './Common/Indicator'
 import Amount from './Common/Amount'
+import useBoardHighlight from './Common/useBoardHighlight'
 import { SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
 
 export default function UserItem({
@@ -39,7 +40,6 @@ export default function UserItem({
 }) {
     const dispatch = useDispatch()
     const themeName = useSelector(state => state.loggedUser.themeName)
-    const currentUserId = useSelector(state => state.currentUser.uid)
     const showShortcuts = useSelector(state => state.showShortcuts)
     const shownFloatPopup = useSelector(state => state.shownFloatPopup)
     const shortcutCurrentUserUid = useSelector(state => state.shortcutCurrentUserUid)
@@ -48,7 +48,7 @@ export default function UserItem({
     const theme = getUserItemTheme(themeName)
 
     const showShortcut = shortcut != null && showShortcuts && !shownFloatPopup && !exitsOpenModals()
-    const highlight = currentUserId === user.uid
+    const highlight = useBoardHighlight(user.uid)
     const showAmount = navItem === DV_TAB_ROOT_TASKS
     const { hover, onHover, offHover } = useOnHover(highlight, highlight)
 

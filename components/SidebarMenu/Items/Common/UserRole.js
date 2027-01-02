@@ -4,13 +4,13 @@ import { useSelector } from 'react-redux'
 
 import styles from '../../../styles/global'
 import { getUserItemTheme } from '../../Themes'
+import useBoardHighlight from './useBoardHighlight'
 
 export default function UserRole({ user, role }) {
     const themeName = useSelector(state => state.loggedUser.themeName)
-    const currentUserId = useSelector(state => state.currentUser.uid)
 
     const theme = getUserItemTheme(themeName)
-    const highlight = currentUserId === user.uid
+    const highlight = useBoardHighlight(user.uid)
 
     return (
         <Text style={[localStyles.container, highlight ? theme.nameActive : theme.name]} numberOfLines={1}>

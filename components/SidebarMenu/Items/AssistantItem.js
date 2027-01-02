@@ -23,6 +23,7 @@ import { getUserItemTheme } from '../Themes'
 import useCollapsibleSidebar from '../Collapsible/UseCollapsibleSidebar'
 import useOnHover from '../../../hooks/UseOnHover'
 import AssistantData from './Common/AssistantData'
+import useBoardHighlight from './Common/useBoardHighlight'
 import { GLOBAL_PROJECT_ID } from '../../AdminPanel/Assistants/assistantsHelper'
 import Icon from '../../Icon'
 import { colors, SIDEBAR_ITEM_HEIGHT } from '../../styles/global'
@@ -43,7 +44,7 @@ export default function AssistantItem({ assistant, projectType, projectId, proje
 
     const theme = getUserItemTheme(themeName)
 
-    const highlight = currentUserId === assistant.uid
+    const highlight = useBoardHighlight(assistant.uid)
     const { hover, onHover, offHover } = useOnHover(highlight, highlight)
     // `assistant` is the redux object (state.projectAssistants[projectId]), so the
     // count re-renders when the sync trigger writes conflicts.
