@@ -235,6 +235,11 @@ module.exports = (env, argv) => {
                     test: /\.m?js$/,
                     resolve: { fullySpecified: false },
                 },
+                // WebKit reads Firestore's cache very slowly otherwise (AT-3460).
+                {
+                    test: /[\\/]@firebase[\\/]firestore[\\/]dist[\\/]common-[^\\/]+\.esm\.js$/,
+                    use: [require.resolve('./firestoreWebkitReads.js')],
+                },
                 {
                     test: /\.(js|jsx|ts|tsx)$/,
                     include: babelInclude,
