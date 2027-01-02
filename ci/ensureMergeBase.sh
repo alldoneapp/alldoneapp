@@ -2,14 +2,14 @@
 # Fetch the default branch and guarantee it shares a merge base with the commit
 # under test, deepening the shallow CI clone only as far as that takes.
 #
-# GitLab clones with `git depth 50`, and a plain fetch of the default branch
+# CI checks out 50 commits, and a plain fetch of the default branch
 # inherits that boundary. A branch whose fork point is older than the boundary
 # then has no common ancestor locally, `git diff base...HEAD` fails, and the
-# targeted selection comes back empty - which used to leave test:web:changed
+# targeted selection comes back empty - which used to leave the branch tests
 # green while running nothing. Deepening here keeps that case a working run
 # instead of relying on selectTargetedJestFiles.js to fail the job.
 #
-# Runs on busybox sh (ci/Dockerfile_base is Alpine); keep it POSIX.
+# Runs with sh, which is dash on the CI runner; keep it POSIX.
 set -eu
 
 branch="${1:-}"

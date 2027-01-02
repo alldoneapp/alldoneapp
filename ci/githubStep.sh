@@ -10,7 +10,7 @@
 #   75   superseded by a newer commit            -> proceed=false, shown as a warning
 #   76   this target already runs this content   -> proceed=false, shown as a notice
 #
-# GitLab reads 75 through `allow_failure: exit_codes`. GitHub has no such setting: a step either
+# GitHub has no exit code for "skipped on purpose": a step either
 # passes or fails, so the later steps of the job check `steps.<id>.outputs.proceed` instead. Any
 # other status is a real failure and fails the step.
 

@@ -1,7 +1,7 @@
 name: Set up the toolchain
 description: >
     Node from .nvmrc plus the dependency trees a job asks for, restored from a cache keyed on
-    their lockfiles. This replaces the four CI images of the GitLab pipeline. GitHub keeps
+    their lockfiles. GitHub keeps
     caches apart per branch: main never reads one a feature branch wrote, so a branch cannot
     hand its node_modules to a production build (security audit 2026-11, NV-31).
 

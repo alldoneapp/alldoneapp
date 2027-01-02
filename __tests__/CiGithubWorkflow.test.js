@@ -17,7 +17,7 @@ const needs = name => [].concat(JOBS[name].needs || [])
 const commands = name => JOBS[name].steps.map(step => step.run || '')
 const stepIndex = (name, pattern) => commands(name).findIndex(run => pattern.test(run))
 
-describe('nothing deploys before the cutover', () => {
+describe('what may deploy', () => {
     it('hands out an environment only behind the DEPLOYS_ENABLED switch', () => {
         const environment = JOBS.changes.outputs.environment
         expect(environment).toMatch(/^\$\{\{ vars\.DEPLOYS_ENABLED == 'true' && \(/)
@@ -35,9 +35,9 @@ describe('nothing deploys before the cutover', () => {
         }
     })
 
-    it('ignores the master branch GitLab still pushes', () => {
+    it('runs for branches, never for tags or pull requests', () => {
         const on = WORKFLOW.on || WORKFLOW[true]
-        expect(on.push.branches).toEqual(['**', '!master'])
+        expect(on.push).toEqual({ branches: ['**'] })
         expect(on.pull_request).toBeUndefined()
         expect(on.pull_request_target).toBeUndefined()
     })
@@ -83,23 +83,16 @@ describe('the repository and its logs are public', () => {
         expect(uploads.map(step => step.with.path).join(' ')).not.toMatch(/env_functions|\.log|service_account/)
     })
 
-    it('copies no secret into a repository variable, which the logs show', () => {
-        const { VARIABLES, SECRETS } = require('../ci/transferVariablesToGithub')
-        const secrets = Object.values(SECRETS).flatMap(names => Object.values(names))
-        expect(Object.values(VARIABLES).filter(name => secrets.includes(name))).toEqual([])
-        expect(Object.keys(VARIABLES).filter(name => /TOKEN|SECRET|PRIVATE|PASSWORD|_SA(_|$)/.test(name))).toEqual([])
-    })
-
-    it('hands over every variable and secret the workflow reads', () => {
-        const { SECRETS } = require('../ci/transferVariablesToGithub')
-        const read = new Set(secretsOf(WORKFLOW))
-        expect(Object.keys(SECRETS.production).sort()).toEqual([...read].sort())
-        for (const key of JSON_SECRETS) expect(Object.keys(SECRETS.staging)).toContain(key)
+    it('exports no variable that sounds like a secret, because the logs show variables', () => {
+        const script = fs.readFileSync(path.join(REPO_ROOT, 'ci/exportRepositoryVariables.sh'), 'utf8')
+        const allowed = new RegExp(script.match(/const allowed = \/(.+)\/\n/)[1])
+        expect('HOSTING_URL_PROD').toMatch(allowed)
+        for (const name of [...JSON_SECRETS, 'DEPLOY_MARKER_SIGNING_KEY', 'API_TOKEN', 'PATH'])
+            for (const suffix of ['', '_PROD', '_DEV']) expect(name + suffix).not.toMatch(allowed)
     })
 
     describe('maskSecretValues', () => {
         const { secretValues } = require('../ci/maskSecretValues')
-        const { oneLine } = require('../ci/transferVariablesToGithub')
 
         it('finds nested values and skips public and short ones', () => {
             const raw = JSON.stringify({ A: 'secret-one', B: { C: ['secret-two'] }, D: 'true', E: 'public-id' })
@@ -131,14 +124,23 @@ describe('the repository and its logs are public', () => {
                 'maskSecretValues: 1 value(s) of BLOB are hidden in this log',
             ])
         })
-        it('hands JSON over on one line, so that GitHub does not hide each brace', () => {
-            expect(oneLine('{\n  "a": "b"\n}\n')).toBe('{"a":"b"}')
-            expect(oneLine('not json')).toBe('not json')
-        })
     })
 })
 
 describe('deploy guards', () => {
+    // A new deploy job has to be added to DEPLOY_JOBS, and then every check below applies to it.
+    it('knows every job that deploys', () => {
+        const deploys = Object.keys(JOBS).filter(name =>
+            /firebase deploy|runFunctionsDeployment\.js|deploy\.sh/.test(commands(name).join('\n'))
+        )
+        expect(deploys.sort()).toEqual([...DEPLOY_JOBS].sort())
+    })
+
+    it('never lets a failing job or step pass', () => {
+        expect(SOURCE).not.toContain('continue-on-error')
+        expect(SOURCE).not.toContain('--passWithNoTests')
+    })
+
     it.each(DEPLOY_JOBS)('%s serializes without cancelling a running or a waiting deploy', name => {
         expect(JOBS[name].concurrency['cancel-in-progress']).toBe(false)
         expect(JOBS[name].concurrency.queue).toBe('max')
@@ -187,6 +189,15 @@ describe('deploy guards', () => {
 })
 
 describe('what a deploy waits for', () => {
+    it.each([
+        ['test-web', 'sh ci/deployScope.sh require web-production'],
+        ['build-web', 'sh ci/deployScope.sh require web-production'],
+        ['test-firestore-rules', 'sh ci/deployScope.sh require firestore-tests'],
+        ['test-functions', 'node ci/runFunctionsTests.js $BRANCH_ARGS --check-scope'],
+    ])('%s is scoped by what shipped, like the deploy it blocks', (name, question) => {
+        expect(commands(name)).toContain(`sh ci/githubStep.sh ${question}`)
+    })
+
     const waitsFor = (name, jobs) => {
         for (const job of jobs) {
             expect(needs(name)).toContain(job)
@@ -215,7 +226,7 @@ describe('what a deploy waits for', () => {
 })
 
 describe('the toolchain matches the repository', () => {
-    it('pins the firebase CLI the GitLab images used', () => {
+    it('pins the firebase CLI', () => {
         const install = SETUP.runs.steps.map(step => step.run || '').join('\n')
         expect(install).toContain('firebase-tools@13.29.3')
         expect(SETUP.runs.steps.find(step => /setup-node/.test(step.uses || '')).with['node-version-file']).toBe(

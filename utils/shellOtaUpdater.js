@@ -29,12 +29,11 @@ const CHECK_THROTTLE_MS = 5 * 60 * 1000
 
 // Where the manifest lives. HOSTING_URL is env-injected per environment, but ONLY
 // into the BEGIN-ENVS block of utils/backends/firestore.js — that block, and two
-// like it, are the whole of what ci/replace-envs.sh (and the equivalent sed in
-// .gitlab-ci.yml) rewrites. A second `import { HOSTING_URL } from
+// like it, are the whole of what ci/replace-envs.sh rewrites. A second `import { HOSTING_URL } from
 // 'react-native-dotenv'` in this file is not covered by that pass, so it survives
 // into the bundle as an unresolved dotenv import and fails the production build
 // outright: `"HOSTING_URL" is not defined in .env` (there is no .env in the web
-// build images — react-native-dotenv only ever resolves what the sed left behind).
+// build job — react-native-dotenv only ever resolves what the sed left behind).
 // Read it through the accessor firestore.js already exports instead.
 //
 // Required lazily, and inside the check rather than at module scope, for the

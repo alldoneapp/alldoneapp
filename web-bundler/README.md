@@ -50,15 +50,11 @@ transform-modules-commonjs / block-scoping plugins until an ESLint `no-undef` +
 tree-shaking, the benefit is byte-level behavioral parity.
 
 Env injection is unchanged from the old pipeline and happens **outside** the bundler:
-CI runs `sed` over the `BEGIN-ENVS` blocks before building (`ci/replace-envs.sh` /
-the inline job before_scripts); local builds read `../.env` via react-native-dotenv.
+CI runs `sed` over the `BEGIN-ENVS` blocks before building (`ci/replace-envs.sh`); local builds read `../.env` via react-native-dotenv.
 The `replacement_node_modules/` Quill/y-quill patches must be applied to the root
 `node_modules` before building, exactly as before.
 
 ## CI
 
-- `web_bundler_cache` builds the `build_web_bundler` image (`ci/Dockerfile_web_bundler`):
-  Node 22 + this package's `npm ci`, with `/app/node_modules` copied from the root
-  dependency image.
-- `build_web_webpack_check` builds feature branches for compile signal and preview QA.
-  Production and staging deploy this same pipeline.
+The job `build-web` in `.github/workflows/ci.yml` builds every branch that touches the web app. On `main`
+and `develop` the result is deployed; elsewhere it only shows whether the bundle compiles.

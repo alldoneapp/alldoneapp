@@ -62,16 +62,12 @@ describe('bumpAppVersion', () => {
         )
     })
 
-    it('is what both version jobs run, with the deploy credentials of their environment', () => {
-        const ci = yaml.load(fs.readFileSync(path.join(__dirname, '..', '.gitlab-ci.yml'), 'utf8'))
-        for (const [job, env] of [
-            ['update:version:production', 'production'],
-            ['update:version:staging', 'staging'],
-        ]) {
-            const script = ci[job].script.join('\n')
-            expect(script).toContain(`useFirebaseDeployCredentials.sh ${env}`)
-            expect(script).toContain('ci/bumpAppVersion.js')
-            expect(script).not.toMatch(/\bcurl\b/)
-        }
+    it('is what the version job runs, with the deploy credentials of its environment', () => {
+        const workflow = path.join(__dirname, '..', '.github/workflows/ci.yml')
+        const { steps } = yaml.load(fs.readFileSync(workflow, 'utf8')).jobs['update-version']
+        const script = steps.map(step => step.run || '').join('\n')
+        expect(script).toContain('useFirebaseDeployCredentials.sh "$TARGET"')
+        expect(script).toContain('ci/bumpAppVersion.js')
+        expect(script).not.toMatch(/\bcurl\b/)
     })
 })

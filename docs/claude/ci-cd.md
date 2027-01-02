@@ -4,9 +4,10 @@ Moved out of the root `CLAUDE.md` (2026-11-09); the index there says when to rea
 
 ## GitHub Actions (`.github/workflows/ci.yml`)
 
-The repository moves from GitLab to `github.com/alldoneapp/alldoneapp`, its only home from then on,
-and from `master` to `main` (`docs/github-cutover.md`). The rules in the next section apply to both: the reasoning sits in
-the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protected variable, read:
+`github.com/alldoneapp/alldoneapp` has been the only home of the code since 2026-12-31, with `main` instead
+of `master`. Before that the pipeline ran on GitLab; its files are gone (the last version is in commit
+`bc712ab4c`). The next section was written for it and its rules still apply, because the reasoning
+sits in the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protected variable, read:
 
 | GitLab                                   | GitHub                                                                                      |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -25,7 +26,21 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   directly after the checkout, which hides each value inside it. Repository variables are printed
   in clear text: never put a key in one. Never add `pull_request_target` or `workflow_run`, and
   upload no artifact beyond the built web app and the deploy scope.
-- **There is no mirror job any more.** `mirror:github` and `ci/github-push.sh` below are GitLab only.
+- **Only one pipeline may deploy an environment.** A Functions deploy removes every function its
+  commit does not know, so a second pipeline would delete the work of the first.
+- **Never push a branch from a checkout of the old, archived repositories.** They share no history with this
+  one, and a branch takes its whole history along. Move work as a patch.
+- **`main` and `develop` need their ruleset** (no force push, no deletion): a deploy marker is only
+  recorded on a protected branch. The tags `deployed/*` stay unprotected, because the pipeline
+  moves them. The environments `production` and `staging` accept only `main` and only `develop`; that
+  restriction keeps the secrets away from other branches.
+- **Prepare a security fix in a private fork of a GitHub security advisory.** No checks run there, so test
+  it locally.
+- **A pull request from a fork gets no checks.** Whoever reviews it pushes its branch here after
+  reading it.
+- **A change to the steps of `deploy-functions` or of the setup action deploys every Function**
+  (`functionDeploymentEnvironment` in `ci/selectFunctionsDeployment.js`), because it can change what
+  gets deployed. A newer version in `uses:` does not.
 - **Nothing deploys unless the repository variable `DEPLOYS_ENABLED` is `true`.** The job
   `changes` turns it into the output `environment`; every job with secrets needs that output.
 - **`queue: max` is required on a deploy group.** By default a newly queued job replaces the one
@@ -43,13 +58,10 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   (`collab-server/README.md`). It has its own dependencies and `node --test` suites; Jest ignores it.
 - **`setup_functions.sh` picks the Firebase project from the branch name**: `main` and `master`
   are production, everything else staging.
-- `__tests__/CiGithubWorkflow.test.js` pins all of this.
+- `__tests__/CiGithubWorkflow.test.js` pins the workflow; the other `__tests__/Ci*` suites test the scripts.
 
 ## CI/CD & Deployment (written for GitLab)
 
-- **GitLab CI/CD**: All deployments are handled via GitLab pipelines (`.gitlab-ci.yml`)
-- **Environment secrets**: Stored in GitLab CI/CD variables, not in the repository
-- **Branches**: `develop` deploys to staging, `master` deploys to production.
 - **Staging deploys only from `develop` (2026-11-09).** `develop` is a protected branch
   (push and merge Maintainers only, no force push), and the staging secrets
   (`GOOGLE_FUNCTIONS_ENV_DEV`, `GOOGLE_SERVICE_ACCOUNT_DEVELOP`,
@@ -65,8 +77,8 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   deploys web, functions and runner. Staging live is last-writer-wins, so say so if others
   are testing. Preview channels are gone too; they never supported Google sign-in anyway
   (their random origin is not an authorized JavaScript origin of the OAuth client).
-  `__tests__/CiDeployCredentials.test.js` fails the build if a job reading a staging secret
-  can run anywhere but `develop`.
+  `__tests__/CiDeployCredentials.test.js` fails the build if a job offers a credential to another
+  branch than the one of its environment.
 - **Build process**: `ci/replace-envs.sh` injects environment variables during build
 - **Firebase projects**: `alldonestaging` (staging) and `alldonealeph` (production)
 - **`resource_group` serializes deploys but does NOT order them — production deploy jobs
@@ -88,9 +100,8 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   the old `xargs -r` no-op in `test:web:changed`. It fails **closed** (exit 1) when the tip
   cannot be read: a skipped deploy is fixed by retrying the job, an out-of-order one silently
   reverts production. `ALLOW_STALE_DEPLOY=1` forces a deliberate rollback through.
-  `__tests__/CiDeployGuard.test.js` fails the build if a job that deploys on the default branch
-  lacks the guard, the allowed exit code, `interruptible: false` or a `resource_group`, so a new
-  production deploy job cannot quietly opt out.
+  `__tests__/CiGithubWorkflow.test.js` fails the build if a job that deploys lacks the guard or can
+  be cancelled halfway, so a new deploy job cannot quietly opt out.
 - **Production deploy scope comes from what SHIPPED, not from what the push touched
   (`ci/deployScope.sh`).** Scoping a deploy with `rules: changes:` asks "did _this_ push
   touch `functions/`", which stops being the right question the moment the guard above starts
@@ -120,8 +131,7 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   Markers are pushed with `CI_JOB_TOKEN` ("Allow Git push requests to the repository" is on),
   `DEPLOY_MARKER_TOKEN` remaining an explicit override. Tag pushes cannot trigger pipelines
   here — the `workflow` rules only admit pipelines that have `$CI_COMMIT_BRANCH`. Pinned by
-  `__tests__/CiDeployScope.test.js`, which also fails the build if
-  `ci/deploy-scope/web-production.paths` drifts from the `*web-relevant-paths` anchor.
+  `__tests__/CiDeployScope.test.js` and `__tests__/CiGithubWorkflow.test.js`.
 - **A production marker is only believed when a default-branch pipeline signed it
   (security audit 2026-11, NV-01).** A marker can only make a deploy smaller, so a forged
   one holds back a reviewed fix: `deployed/firestore-rules-production` pointed at any
@@ -143,10 +153,8 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   everything (Functions in full) on every push. `functions-staging*` markers stay unsigned:
   feature branches write them and staging is branch-reachable anyway. The first master
   pipeline after this shipped found only unsigned markers and deployed every target once.
-  `ci/github-push.sh` additionally appends only when the cutoff commit is an ancestor of
-  the last mirrored one and the mirror tip carries that commit's tree; otherwise it rebuilds.
   `fetch_marker` no longer uses `--depth=1` in a complete clone, where it grafted a shallow
-  boundary at the marker and cut off the mirror's cutoff commit. Pinned by
+  boundary at the marker. Pinned by
   `__tests__/CiDeployMarkers.test.js` (real git: replay, forgery, copied and non-ancestor
   markers, shallow clones, HMAC tools agreeing) and the marker case in
   `__tests__/CiFunctionSelection.test.js`.
@@ -299,32 +307,6 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   `HTTP Error: 429, Quota exceeded`; any other failure still stops the job at once. Re-running is
   safe because functions already current are skipped by source hash. Pinned in
   `__tests__/CiFunctionSelection.test.js`.
-- **`resource_group` process mode is an API-only setting and defaults to `unordered`.** With
-  the guard and the markers in place the default is safe (an out-of-order job skips and the
-  next pipeline catches up), but `newest_first` gets the current commit live sooner and wastes
-  fewer queued slots:
-  `curl --request PUT --header "PRIVATE-TOKEN: <token>" "$CI_API_V4_URL/projects/<id>/ci/resource_groups/functions-production-deploy" --data "process_mode=newest_first"`
-  — repeat per resource group (`web-production-deploy`, `runner-production-deploy`,
-  `github-mirror`). It cannot be set from `.gitlab-ci.yml`.
-- **The GitHub mirror is its own job (`mirror:github`), not part of the production build.**
-  It used to run in `build_web_production`'s `before_script`, which gave that ~9-minute build
-  an external side effect and therefore `interruptible: false` — so **every** superseded master
-  push paid for a full production build purely to reach the mirror. Splitting it out is the
-  single biggest CI-capacity win available here, since 28% of pushes are superseded within ten
-  minutes. It also now runs on every master push rather than only web-relevant ones: the mirror
-  is a copy of the repository, so the old scoping meant a functions-only push never reached
-  GitHub until some later commit happened to touch web paths. `ci/github-push.sh` appends only
-  new commits (keyed on the `github-mirror` marker) using `git commit-tree`, instead of
-  replaying all 2,524 post-cutoff commits through an orphan branch on every deploy; it falls
-  back to a full rebuild and force-push whenever the mirror is not where the marker claims, so
-  it is self-correcting. `commit-tree` also fixed a latent bug: the old
-  `git checkout <c> -- . && git add -A` loop restored files but never removed them, so the
-  public mirror had been accumulating files master had deleted.
-  It sits in the last stage with `needs: []` (2026-11-18): it still starts with the
-  pipeline, but nothing waits for it. In the first stage a mirror run that had to rebuild
-  (3.5 to 5 minutes, three times in eight days) held back the web build and every test,
-  because the jobs of a stage wait for the whole stage before it, and a failed mirror
-  stopped the production deploy. A failed mirror still fails the pipeline.
 - **`test:web:deployment` runs as four parallel copies (`parallel: 4`, 2026-11-18).** Jest
   runs one process on the 2-vCPU runners, and in one job the suite took nine minutes
   (median of 46 long runs in eight days) while the web build beside it took three and a
@@ -355,23 +337,6 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   `runWebTests.js` falls back to the command line whenever the script fails or its answer is
   incomplete; a Jest upgrade can make discovery slow again but not wrong. The same runner
   serves `test:web:deployment`, `test:web:changed` and `test:functions:deployment`.
-- **CI images bake `node_modules`, so a branch that changes dependencies needs its own
-  image.** `build_base` (node:12, `npm ci` on the v1 lockfile) and `build_web_bundler`
-  (node:22 tooling + the app tree copied from the base image) are built by the
-  `modules_cache` / `web_bundler_cache` kaniko jobs. `build_web_webpack_check` and
-  `test:web:changed` do **not** install anything — they `ln -s /app/node_modules` from
-  the image. Before 2026-08-05 the cache jobs only ran on develop/master, so any branch
-  bumping a dependency compiled and tested against the _previous_ lockfile's tree and
-  failed with unresolvable imports (the firebase 8 → 12 branch: `Can't resolve 'firebase/compat/app'`) while being green locally. Now a feature branch whose
-  dependency manifests differ from master builds its own images tagged
-  `:branch-$CI_COMMIT_REF_SLUG`, selected by the consuming jobs through a rules-level
-  `APP_IMAGE_TAG` (default `latest`); `:latest` is still only ever written from
-  develop/master, because master builds from it. The `branch-` prefix is a security
-  boundary (NV-31): with the bare slug, a branch named `latest` (or anything GitLab slugs to
-  it, like `LATEST`) pushed its own `node_modules` over the images master's production
-  build and gates run in. `__tests__/CiImageTags.test.js` holds it. Two consequences: the branch's first
-  pipeline is slow (full `npm ci` + two image pushes), and each such branch leaves an
-  image in the registry — bound that with a tag cleanup policy.
 - **`test:web:changed` runs only what a branch changed, so read the selection line
   before trusting a green tick.** `ci/selectTargetedJestFiles.js` diffs
   `origin/master...HEAD` and prints a `Targeted Jest selection: N file(s) …` summary to
@@ -393,23 +358,6 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   collapses. The script fetches the default branch and the branch under test, then deepens
   (250 → 1000 → `--unshallow`) only until `git merge-base` resolves, so the usual recent
   branch pays nothing.
-- **The registry cleanup policy must always keep `latest`.** Branch-scoped images
-  (`build_base:branch-<ref-slug>`, `build_web_bundler:branch-<ref-slug>`) accumulate one per
-  dependency-changing branch, so a cleanup policy is needed — but the policy this project
-  had was `name_regex: ".*"` with `name_regex_keep: null`, i.e. **nothing protected**,
-  including `latest`. That is a live hazard rather than a theoretical one: GitLab reports
-  a tag's `created_at` from the _image config_, not the push time, so `build_base:latest`
-  read as 2022-04-29 and counted as far "older than" the threshold; only `keep_n`
-  ordering against other equally-stale tags was keeping it. Deleting `build_base:latest`
-  would break every job that pulls it, and **it would not self-heal** — `modules_cache`
-  only rebuilds when `package.json`, `package-lock.json` or `ci/Dockerfile_base` changes.
-  The policy is now `name_regex_keep: ^latest$`, `older_than: 14d`, `keep_n: 5`. Delete a
-  merged branch's tags by hand (`DELETE /projects/:id/registry/repositories/:repo/tags/:tag`)
-  rather than loosening that. All four image repos now hold only `latest`: the commit-SHA
-  tags left behind by a retired CI convention (builds of November 2021 commits, present in
-  both `build_base` and `build_functions`) were deleted, having been checked for distinct
-  manifest digests and zero references. The `<repo>/cache` sub-repositories are kaniko's
-  layer cache and are meant to churn — the policy prunes them, and they simply rebuild.
 - **Never fix a missing dependency by copying packages into `node_modules`.** Install
   through the lockfile. Example of why: firebase 12 keeps root `tslib` at 1.11.1 while
   nesting `tslib` 2.8.1 inside 29 of its 44 `@firebase/*` packages; a flat copy hoists

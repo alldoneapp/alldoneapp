@@ -44,13 +44,34 @@ describe('function dependency selection', () => {
         )
     })
     it('does not redeploy Functions for unrelated test-job edits', () => {
-        const source =
-            'test:web:\n  script: npm test\ndeploy:cloud:functions:production:\n  image: functions:1\n  script: deploy\n'
-        const base = { ...fixture, '.gitlab-ci.yml': source }
-        expect(select({ '.gitlab-ci.yml': source.replace('npm test', 'npm test --changed') }, base).mode).toBe('none')
-        expect(
-            select({ '.gitlab-ci.yml': source.replace('image: functions:1', 'image: functions:2') }, base).mode
-        ).toBe('full')
+        const workflow = '.github/workflows/ci.yml'
+        const setup = '.github/actions/setup/action.yml'
+        const base = {
+            ...fixture,
+            [workflow]:
+                'jobs:\n  test-web:\n    steps:\n      - run: npm test\n' +
+                '  deploy-functions:\n    steps:\n      - uses: actions/checkout@v7\n      - run: deploy\n',
+            [setup]: 'runs:\n  steps:\n    - uses: actions/cache@v6\n    - run: npm install firebase-tools@1\n',
+        }
+        const after = (file, from, to) => {
+            expect(base[file]).toContain(from)
+            return select({ [file]: base[file].replace(from, to) }, base).mode
+        }
+        expect(after(workflow, 'npm test', 'npm test --changed')).toBe('none')
+        expect(after(workflow, 'checkout@v7', 'checkout@v8')).toBe('none')
+        expect(after(workflow, 'run: deploy', 'run: deploy --other')).toBe('full')
+        expect(after(setup, 'firebase-tools@1', 'firebase-tools@2')).toBe('full')
+        expect(select({ '.gitlab-ci.yml': null }, { ...base, '.gitlab-ci.yml': 'stages: []' }).mode).toBe('none')
+    })
+    it('finds the job and the setup action of this repository', () => {
+        const repository = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
+        const workflow = '.github/workflows/ci.yml'
+        const setup = '.github/actions/setup/action.yml'
+        const base = { ...fixture, [workflow]: repository(workflow), [setup]: repository(setup) }
+        const mode = (file, from, to) => select({ [file]: base[file].replaceAll(from, to) }, base).mode
+        expect(mode(workflow, 'runFunctionsDeployment.js', 'other.js')).toBe('full')
+        expect(mode(setup, 'firebase-tools@13.29.3', 'firebase-tools@14.0.0')).toBe('full')
+        expect(mode(workflow, 'npm run test:firestore-rules', 'true')).toBe('none')
     })
     it('keeps prompt edits separate from shared writing tool policy', () => {
         const base = {

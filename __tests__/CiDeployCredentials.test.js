@@ -16,55 +16,59 @@ const yaml = require('js-yaml')
 
 const REPO_ROOT = path.join(__dirname, '..')
 const HELPER = path.join(REPO_ROOT, 'ci', 'useFirebaseDeployCredentials.sh')
-const CI_SOURCE = fs.readFileSync(path.join(REPO_ROOT, '.gitlab-ci.yml'), 'utf8')
-const CI_CONFIG = yaml.load(CI_SOURCE)
-
-const jobs = () =>
-    Object.entries(CI_CONFIG).filter(
-        ([name, job]) => job && typeof job === 'object' && !name.startsWith('.') && Array.isArray(job.script)
-    )
-const lines = job => [].concat(job.before_script || [], job.script || [])
-const text = job => lines(job).join('\n')
+const CI_SOURCE = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8')
+const jobs = Object.entries(yaml.load(CI_SOURCE).jobs)
+const commands = job => job.steps.map(step => step.run || '').join('\n')
 
 // Anything that talks to a Firebase project with whatever credential the job holds.
 const FIREBASE_COMMAND =
     /\bfirebase (deploy|use|hosting:|functions:list|firestore:)|runFunctionsDeployment\.js|check-firestore-indexes\.js/
-const onlyOnDefaultBranch = job =>
-    Array.isArray(job.rules) &&
-    job.rules.length > 0 &&
-    job.rules.every(rule => String(rule.if || '').trim() === '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH')
 
-// The deploy steps run in the job's own shell: bash on GitHub, Alpine's sh in the GitLab images.
+// The deploy steps run in bash on GitHub; macOS has a sh that is bash too.
 // Ubuntu's sh (dash) has neither `pipefail` nor arguments for a sourced file.
 const JOB_SHELL = process.env.GITHUB_ACTIONS ? 'bash' : 'sh'
 
 describe('Firebase deploy credentials per environment', () => {
-    const firebaseJobs = jobs().filter(([, job]) => lines(job).some(line => FIREBASE_COMMAND.test(line)))
+    const firebaseJobs = jobs.filter(([, job]) => FIREBASE_COMMAND.test(commands(job)))
 
     it('finds the jobs it is about', () => {
-        expect(firebaseJobs.map(([name]) => name).sort()).toEqual(
-            [
-                'check:firestore:indexes:production',
-                'check:firestore:indexes:staging',
-                'deploy:cloud:functions:production',
-                'deploy:cloud:functions:staging',
-                'deploy:firestore:rules:production',
-                'deploy:web',
-                'deploy:web-dev',
-            ].sort()
-        )
+        expect(firebaseJobs.map(([name]) => name).sort()).toEqual([
+            'check-firestore-indexes',
+            'deploy-firestore-rules',
+            'deploy-functions',
+            'deploy-web',
+        ])
     })
 
-    it.each(firebaseJobs)('%s selects the credential matching where it can run', (name, job) => {
-        const environment = onlyOnDefaultBranch(job) ? 'production' : 'staging'
-        const source = lines(job)
-        const helperIndex = source.findIndex(line => line.includes(`useFirebaseDeployCredentials.sh ${environment}`))
-        const firstFirebase = source.findIndex(line => FIREBASE_COMMAND.test(line))
-        expect(`${name}:${helperIndex}`).not.toBe(`${name}:-1`)
-        expect(`${name}:${helperIndex < firstFirebase}`).toBe(`${name}:true`)
-        // ...and never the other one.
-        const other = environment === 'production' ? 'staging' : 'production'
-        expect(text(job)).not.toContain(`useFirebaseDeployCredentials.sh ${other}`)
+    it.each(firebaseJobs)('%s takes the credential of its environment before it calls Firebase', (_name, job) => {
+        for (const step of job.steps.filter(({ run }) => FIREBASE_COMMAND.test(run || ''))) {
+            const helper = step.run.search(/useFirebaseDeployCredentials\.sh"? ("\$TARGET"|production)/)
+            expect(helper).toBeGreaterThanOrEqual(0)
+            expect(helper).toBeLessThan(step.run.search(FIREBASE_COMMAND))
+        }
+    })
+
+    it('offers each credential only to the branch of its environment', () => {
+        const values = jobs.flatMap(([name, job]) =>
+            job.steps.flatMap(step =>
+                Object.entries(step.env || {})
+                    .filter(([key]) => key.startsWith('FIREBASE_DEPLOY_SA_'))
+                    .map(([key, value]) => [name, key, value])
+            )
+        )
+        expect(values.length).toBeGreaterThan(0)
+        for (const [name, key, value] of values) {
+            // This job runs for production only, see its `if` and its environment.
+            if (name === 'deploy-firestore-rules') {
+                expect([key, value]).toEqual(['FIREBASE_DEPLOY_SA_PROD', '${{ secrets.FIREBASE_DEPLOY_SA }}'])
+                continue
+            }
+            const branch = key === 'FIREBASE_DEPLOY_SA_PROD' ? 'main' : 'develop'
+            expect([name, value]).toEqual([
+                name,
+                `\${{ github.ref == 'refs/heads/${branch}' && secrets.FIREBASE_DEPLOY_SA || '' }}`,
+            ])
+        }
     })
 
     it('never authenticates with the shared login token again', () => {
@@ -78,57 +82,12 @@ describe('Firebase deploy credentials per environment', () => {
         }
     })
 
-    it('names the credential variables only inside the helper', () => {
-        // A job cannot pick the production credential by name; it has to go through the
-        // helper's default-branch check (and the variable is protected besides).
-        expect(CI_SOURCE).not.toContain('FIREBASE_DEPLOY_SA_PROD')
-        expect(CI_SOURCE).not.toContain('FIREBASE_DEPLOY_SA_STAGING')
-    })
-
-    it('keeps the runtime service-account keys out of every job but the production runner deploy', () => {
-        for (const [name, job] of jobs()) {
-            if (name !== 'deploy:cloud:runner:production') {
-                expect(`${name}: ${text(job).includes('GOOGLE_SERVICE_ACCOUNT_MASTER')}`).toBe(`${name}: false`)
-            }
-            // Whatever lands in functions/service_accounts is a candidate for the upload.
-            expect(`${name}: ${/service_accounts\/\S*\.json/.test(text(job))}`).toBe(`${name}: false`)
-        }
-        expect(onlyOnDefaultBranch(CI_CONFIG['deploy:cloud:runner:production'])).toBe(true)
-    })
-
-    it('reads the staging secrets only in develop pipelines', () => {
-        // The staging secrets are protected like production's (2026-11-09): GitLab hands a
-        // protected variable only to protected branches, so a job that needs one anywhere
-        // else would fail. Staging is deployed from develop and nowhere else.
-        const STAGING_SECRET =
-            /useFirebaseDeployCredentials\.sh staging|GOOGLE_FUNCTIONS_ENV_DEV|GOOGLE_SERVICE_ACCOUNT_DEVELOP/
-        const users = jobs().filter(([, job]) => STAGING_SECRET.test(text(job)))
-        expect(users.map(([name]) => name).sort()).toEqual(
-            [
-                'check:firestore:indexes:staging',
-                'deploy:cloud:functions:staging',
-                'deploy:cloud:runner:staging',
-                'deploy:web-dev',
-                'update:version:staging',
-            ].sort()
-        )
-        for (const [name, job] of users) {
-            const conditions = (job.rules || []).map(rule => String(rule.if || '').trim())
-            expect(
-                `${name}: ${conditions.length > 0 && conditions.every(c => c === '$CI_COMMIT_BRANCH == "develop"')}`
-            ).toBe(`${name}: true`)
-        }
-    })
-
-    it('records the production functions and runner deploys against the production environment', () => {
-        for (const name of [
-            'deploy:web',
-            'deploy:cloud:functions:production',
-            'deploy:cloud:runner:production',
-            'deploy:firestore:rules:production',
-        ]) {
-            expect(`${name}: ${(CI_CONFIG[name].environment || {}).name}`).toBe(`${name}: production`)
-        }
+    it('keeps the runner key in its own job and every key out of the functions source', () => {
+        const users = jobs.filter(([, job]) => JSON.stringify(job).includes('secrets.RUNNER_DEPLOY_SA'))
+        expect(users.map(([name]) => name)).toEqual(['deploy-runner'])
+        // Whatever lands in functions/service_accounts is a candidate for the upload.
+        for (const [name, job] of jobs)
+            expect(`${name}: ${/service_accounts\/\S*\.json/.test(commands(job))}`).toBe(`${name}: false`)
     })
 })
 

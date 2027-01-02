@@ -55,7 +55,7 @@ function selectPlan({ changes, base, head, kind = 'web', runtimeFiles = [] }) {
     // Styles, assets and unknown product formats can affect rendering without an edge.
     const unsupported = relevant.find(
         change =>
-            !/\.[cm]?[jt]sx?$|\.json$|\.snap$|^\.gitlab-ci\.yml$|^\.github\/.*\.ya?ml$|^\.firebaserc$|^ci\/.*\.(sh|paths)$/.test(
+            !/\.[cm]?[jt]sx?$|\.json$|\.snap$|^\.github\/.*\.ya?ml$|^\.firebaserc$|^ci\/.*\.(sh|paths)$/.test(
                 change.file
             )
     )

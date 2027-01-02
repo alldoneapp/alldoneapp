@@ -188,7 +188,7 @@ describe('web test selection policy', () => {
         ).toBe('none')
     })
     it('selects CI changes without treating every pipeline edit as application-wide', () => {
-        expect(policy([changed('ci/runWebTests.js'), changed('.gitlab-ci.yml')]).mode).toBe('targeted')
+        expect(policy([changed('ci/runWebTests.js'), changed('.github/workflows/ci.yml')]).mode).toBe('targeted')
     })
     it('maps deployment scripts and path lists through source-reading tests', () => {
         const inputs = ['ci/deployScope.sh', 'ci/deploy-scope/web-production.paths']
