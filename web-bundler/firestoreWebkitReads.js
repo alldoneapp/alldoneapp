@@ -3,7 +3,7 @@
  *
  * Firestore looks up a set of documents with one IndexedDB cursor that jumps from key to key
  * (`cursor.continue(nextKey)`). WebKit walks every entry in between, so 20 documents out of 6000
- * cost 87 ms instead of 1 ms, and every restarted query pays that again (AT-3460). Reading each key
+ * cost about 90 ms instead of 3 ms, and every restarted query pays that again (AT-3460). Reading each key
  * with `get()` was faster at every size measured, in batches also for thousands of documents.
  *
  * Other browsers jump directly and keep Firestore's own code. Firestore 4.21 still has the same loop.
