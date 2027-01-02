@@ -104,6 +104,7 @@ jobs:
                       web-test-scope.json
                       functions-test-scope.json
 
+    # The same four parts as test-web below. Each part selects the suites itself and keeps its share.
     test-web-branch:
         needs: changes
         if: >-
@@ -111,6 +112,13 @@ jobs:
             github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop'
         runs-on: ubuntu-24.04
         timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                part: [1, 2, 3, 4]
+        env:
+            CI_NODE_INDEX: ${{ matrix.part }}
+            CI_NODE_TOTAL: 4
         steps:
             - uses: actions/checkout@v7
               with:

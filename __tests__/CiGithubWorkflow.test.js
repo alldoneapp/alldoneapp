@@ -226,8 +226,13 @@ describe('the toolchain matches the repository', () => {
         const paths = fs.readFileSync(path.join(REPO_ROOT, 'ci/deploy-scope/firestore-tests.paths'), 'utf8')
         expect(paths.split('\n')).toContain('^\\.github/actions/setup/')
     })
-    it('splits the deployment web tests in as many parts as it announces', () => {
-        expect(JOBS['test-web'].strategy.matrix.part).toHaveLength(JOBS['test-web'].env.CI_NODE_TOTAL)
+    // A missing part would leave its suites out without any job turning red.
+    it.each(['test-web', 'test-web-branch'])('runs every part that %s announces', name => {
+        const { strategy, env } = JOBS[name]
+        expect(strategy.matrix.part).toEqual(Array.from({ length: env.CI_NODE_TOTAL }, (_, index) => index + 1))
+        expect(strategy['fail-fast']).toBe(false)
+        expect(env.CI_NODE_INDEX).toBe('${{ matrix.part }}')
+        expect(commands(name).join('\n')).toContain('node ci/runWebTests.js')
     })
 })
 
