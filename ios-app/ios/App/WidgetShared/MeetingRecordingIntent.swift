@@ -31,14 +31,24 @@ struct MeetingRecordingIntent: SetValueIntent, AudioRecordingIntent, LiveActivit
 
 /// For the widget's switch. iOS turns it at once but may draw the widget's new timeline much later, so the state
 /// the widget was drawn with says nothing about what a press means.
+///
+/// Unlike `MeetingRecordingIntent` it may open the app: iOS can refuse the microphone to an app that was not open
+/// for a while, and only gives it to the app on screen then (PT-5879). A watch does not show this widget.
 @available(iOS 26.0, *)
 struct ToggleMeetingRecordingIntent: AudioRecordingIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Record meeting"
     static let isDiscoverable = false
-    static let supportedModes: IntentModes = .background
+    static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+
+    /// Set by the app (MeetingRecorder). Gets whether the app was brought to the front for this press, and
+    /// returns false when it has to be.
+    @MainActor static var handler: ((Bool) async -> Bool)?
 
     @MainActor func perform() async throws -> some IntentResult {
-        await MeetingRecordingIntent.handler?(!WidgetStorage.isMeetingRecorded)
+        if await Self.handler?(false) != true {
+            try await continueInForeground(alwaysConfirm: false)
+            _ = await Self.handler?(true)
+        }
         return .result()
     }
 }

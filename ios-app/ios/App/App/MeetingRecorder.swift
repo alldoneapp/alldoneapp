@@ -21,6 +21,11 @@ final class MeetingRecorder {
     private static let requiredBytes: Int64 = 500 * 1024 * 1024
     /// A phone call gives the microphone back a moment after it has ended.
     private static let resumeDelays: [Double] = [0, 1.5, 3, 6]
+    /// Right after a cold start the microphone may not be ready yet.
+    private static let startDelays: [Double] = [0, 0.5, 1]
+    /// iOS needs a few seconds to start the app for the widget's button. Who presses again meanwhile wants the
+    /// recording to start, not to end.
+    private static let repeatedPress: TimeInterval = 2
 
     /// Set by the plugin: whether the web app holds the microphone (a dictation, a recording in a note).
     var isWebMicrophoneActive: () -> Bool = { false }
@@ -32,6 +37,7 @@ final class MeetingRecorder {
     private var observers: [NSObjectProtocol] = []
     private var limit: Task<Void, Never>?
     private var isStarting = false
+    private var runningSince = Date.distantPast
     private var wantsPermission = false
 
     var isActive: Bool { recording != nil || isStarting }
@@ -39,7 +45,10 @@ final class MeetingRecorder {
 
     func activate() {
         MeetingRecordingIntent.handler = { [weak self] isOn in
-            if isOn { await self?.startOrResume() } else { await self?.stop() }
+            if isOn { _ = await self?.startOrResume() } else { await self?.stop() }
+        }
+        ToggleMeetingRecordingIntent.handler = { [weak self] isInFront in
+            await self?.toggle(isInFront: isInFront) ?? true
         }
         let center = NotificationCenter.default
         observers = [
@@ -88,18 +97,95 @@ final class MeetingRecorder {
 
     // MARK: - Recording
 
-    private func startOrResume() async {
-        if recording != nil { await resume() } else { await start() }
+    /// The widget's button.
+    /// - Returns: false when it only works with the app on screen.
+    private func toggle(isInFront: Bool) async -> Bool {
+        if isInFront {
+            await waitUntilActive()
+            return await startOrResume()
+        }
+        guard recording != nil else { return await startOrResume() }
+        if Date().timeIntervalSince(runningSince) > Self.repeatedPress { await stop() }
+        return true
     }
 
-    private func start() async {
-        guard !isStarting else { return }
+    private func waitUntilActive() async {
+        for _ in 0..<50 where UIApplication.shared.applicationState != .active {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private func startOrResume() async -> Bool {
+        guard recording != nil else { return await start() }
+        await resume()
+        return true
+    }
+
+    /// - Returns: false when iOS refused the start, which it may allow to the app on screen.
+    private func start() async -> Bool {
+        guard !isStarting else { return true }
         isStarting = true
         defer { isStarting = false }
         await endActivities(nil)
 
-        // The Live Activity comes first: without one, iOS ends a recording that began in the background.
         let started = Date()
+        let userId = WidgetStorage.defaults?.string(forKey: WidgetStorage.userId) ?? ""
+        let recording = MeetingRecording(id: UUID().uuidString.lowercased(), userId: userId, startedAt: started)
+        if let failure = reasonNotToStart(userId: userId) {
+            if showActivity(since: started) { await fail(failure) }
+            return true
+        }
+        do {
+            try MeetingStore.save(recording)
+        } catch {
+            NSLog("Meeting: could not store: %@", error.localizedDescription)
+            if showActivity(since: started) { await fail(.notStarted) }
+            return true
+        }
+        writer = MeetingBlockWriter(id: recording.id) { [weak self] in
+            Task { @MainActor in await self?.stop(.failed(.storage)) }
+        }
+
+        // The microphone comes first (PT-5879): an app that iOS starts for a press seems to count as on screen
+        // only until the Live Activity begins (not documented by Apple). The activity follows without a pause, as
+        // iOS ends a recording that began in the background without one.
+        let canShowActivity = ActivityAuthorizationInfo().areActivitiesEnabled
+        var isRunning = canShowActivity && tryEngine()
+        guard showActivity(since: started) else {
+            discard(recording)
+            return !canShowActivity
+        }
+        isRunning = isRunning && engine.isRunning
+        for delay in Self.startDelays where !isRunning {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            isRunning = tryEngine()
+        }
+        guard isRunning else {
+            discard(recording)
+            await fail(.notStarted)
+            return false
+        }
+        self.recording = recording
+        isInterrupted = false
+        runningSince = Date()
+        setFlag(started)
+        watchLimit()
+        changed()
+        return true
+    }
+
+    private func reasonNotToStart(userId: String) -> MeetingRecordingAttributes.Failure? {
+        guard !userId.isEmpty, WidgetAPI.token != nil else { return .signedOut }
+        guard AVAudioApplication.shared.recordPermission == .granted else {
+            wantsPermission = AVAudioApplication.shared.recordPermission == .undetermined
+            return .microphone
+        }
+        guard !CallAudioSessionPlugin.isCallActive, !VoiceMessageRecorder.shared.isRecording, !isWebMicrophoneActive()
+        else { return .busy }
+        return hasRoom ? nil : .storage
+    }
+
+    private func showActivity(since started: Date) -> Bool {
         do {
             _ = try Activity.request(
                 attributes: MeetingRecordingAttributes(),
@@ -108,40 +194,32 @@ final class MeetingRecorder {
                     staleDate: started.addingTimeInterval(Self.maximumDuration + 60)
                 )
             )
+            return true
         } catch {
             NSLog("Meeting: no Live Activity: %@", error.localizedDescription)
-            return
+            return false
         }
-        guard let userId = WidgetStorage.defaults?.string(forKey: WidgetStorage.userId), WidgetAPI.token != nil else {
-            return await fail(.signedOut)
-        }
-        guard AVAudioApplication.shared.recordPermission == .granted else {
-            wantsPermission = AVAudioApplication.shared.recordPermission == .undetermined
-            return await fail(.microphone)
-        }
-        guard !CallAudioSessionPlugin.isCallActive, !VoiceMessageRecorder.shared.isRecording, !isWebMicrophoneActive()
-        else { return await fail(.busy) }
-        guard hasRoom else { return await fail(.storage) }
+    }
 
-        let recording = MeetingRecording(id: UUID().uuidString.lowercased(), userId: userId, startedAt: started)
+    private func tryEngine() -> Bool {
         do {
-            try MeetingStore.save(recording)
-            writer = MeetingBlockWriter(id: recording.id) { [weak self] in
-                Task { @MainActor in await self?.stop(.failed(.storage)) }
-            }
             try startEngine()
+            return true
         } catch {
-            NSLog("Meeting: could not record: %@", error.localizedDescription)
+            // The code tells who refused: 561145187 and 560557684 are iOS keeping the background out.
+            let error = error as NSError
+            NSLog("Meeting: could not record: %@ %d", error.domain, error.code)
+            // A session left active makes the next try fail as well.
             stopEngine()
-            writer = nil
-            MeetingStore.remove(recording.id)
-            return await fail(.notStarted)
+            return false
         }
-        self.recording = recording
-        isInterrupted = false
-        setFlag(started)
-        watchLimit()
-        changed()
+    }
+
+    private func discard(_ recording: MeetingRecording) {
+        stopEngine()
+        writer?.finish()
+        writer = nil
+        MeetingStore.remove(recording.id)
     }
 
     private var hasRoom: Bool {
