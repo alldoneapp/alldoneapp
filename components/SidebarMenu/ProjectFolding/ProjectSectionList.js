@@ -27,7 +27,11 @@ import AllProjectsSettings from './SectionItems/AllProjectsSettings'
 import SectionDivider from './SectionDivider'
 import NavigationService from '../../../utils/NavigationService'
 import TasksBoards from './SectionItems/TasksBoards'
-import { isSectionsTopSidebarNavigation, isSimpleSidebarNavigation } from '../../../utils/SidebarNavigationModes'
+import {
+    isPeopleSidebarNavigation,
+    isSectionsTopSidebarNavigation,
+    isSimpleSidebarNavigation,
+} from '../../../utils/SidebarNavigationModes'
 import useAnnaAloneSidebar from '../SectionsTop/useAnnaAloneSidebar'
 
 export default function ProjectSectionList({ projectData, projectType, isShared, inAllProjects }) {
@@ -62,6 +66,34 @@ export default function ProjectSectionList({ projectData, projectType, isShared,
     }
 
     if (annaAlone) return null
+
+    // The people variant of "Anna on top": the project's team members and assistants instead of its
+    // sections, which the row above the lists still switches. All projects has no team of its own. The
+    // settings stay the last row in both, as they have no other place in this sidebar.
+    if (isPeopleSidebarNavigation(sidebarNavigationMode)) {
+        return (
+            <View>
+                {projectData && (
+                    <TasksBoards
+                        projectId={projectData.id}
+                        projectColor={projectColor}
+                        projectIndex={projectData.index}
+                        projectType={projectType}
+                        isShared={isShared}
+                        globalAssistantIds={projectData.globalAssistantIds}
+                    />
+                )}
+                {ownProject && (
+                    <ProjectSettings
+                        projectIndex={projectData.index}
+                        projectColor={projectColor}
+                        selected={onSettings}
+                    />
+                )}
+                {allProjectsRows && <AllProjectsSettings projectColor={projectColor} selected={onSettings} />}
+            </View>
+        )
+    }
 
     return simpleNavigation ? (
         <View>

@@ -17,7 +17,7 @@ import AssistantItem from '../../Items/AssistantItem'
 import WikiItem from '../../Items/WikiItem'
 import ChatsItem from '../../Items/ChatsItem'
 import useProjectData from '../../../../hooks/useProjectData'
-import { isSimpleSidebarNavigation } from '../../../../utils/SidebarNavigationModes'
+import { isPeopleSidebarNavigation, isSimpleSidebarNavigation } from '../../../../utils/SidebarNavigationModes'
 
 // Shared identity so a missing slice does not hand `useSelector` a new array on every render.
 const EMPTY_LIST = []
@@ -37,6 +37,9 @@ export default function TasksBoards({
     // The Wiki and Chats rows belong to the simple sidebar (AT-3020); the advanced and "Anna on top"
     // sidebars list Chats and Wiki as sections of the project already.
     const simpleNavigation = useSelector(state => isSimpleSidebarNavigation(state.loggedUser.sidebarNavigationMode))
+    // The people variant lists team members and assistants only. Contacts and workstreams are picked in
+    // the person picker above the list, and ProjectSectionList draws the settings row itself.
+    const peopleNavigation = useSelector(state => isPeopleSidebarNavigation(state.loggedUser.sidebarNavigationMode))
     // AT-2386: this sidebar section lists the project's people, so it is one of the views that
     // genuinely needs all four slices - it asks for them rather than relying on login having
     // fetched them. It only ever renders for the SELECTED project (`ProjectItem` gates it on
@@ -62,7 +65,11 @@ export default function TasksBoards({
         .filter(assistant => globalAssistantIds.includes(assistant.uid))
         .concat(assistantsInProject)
 
-    const users = sortBy(usersInProject.concat(contactsWithOpenTasks).concat(assistants).concat(workstreamsInProject), [
+    const boards = peopleNavigation
+        ? usersInProject.concat(assistants)
+        : usersInProject.concat(contactsWithOpenTasks).concat(assistants).concat(workstreamsInProject)
+
+    const users = sortBy(boards, [
         user => user?.uid !== loggedUserId,
         user => (user?.lastVisitBoard?.[projectId]?.[loggedUserId] || 0) * -1,
     ])
@@ -160,6 +167,7 @@ export default function TasksBoards({
             {!isTemplate &&
                 !isGuideProject &&
                 !isShared &&
+                !peopleNavigation &&
                 (pressedShowMore || users.length <= numberOfUsersToShow) && (
                     <InvitePeopleWrapper projectColor={projectColor} projectIndex={projectIndex} />
                 )}

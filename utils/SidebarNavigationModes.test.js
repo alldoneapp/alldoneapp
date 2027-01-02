@@ -5,9 +5,11 @@ import {
     DEFAULT_SIDEBAR_NAVIGATION_MODE,
     LEGACY_SIDEBAR_NAVIGATION_ADVANCED,
     LEGACY_SIDEBAR_NAVIGATION_SIMPLE,
+    SIDEBAR_NAVIGATION_PEOPLE,
     SIDEBAR_NAVIGATION_SECTIONS_TOP,
     SIDEBAR_NAVIGATION_SIMPLE,
     getSidebarNavigationMode,
+    isPeopleSidebarNavigation,
     isSectionsTopSidebarNavigation,
     isSimpleSidebarNavigation,
 } from './SidebarNavigationModes'
@@ -15,8 +17,9 @@ import {
 const ROOT = path.join(__dirname, '..')
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8')
 
-// AT-3281: "Anna on top" is the only navigation of every account. Whatever an account has stored
-// (nothing, garbage, or a retired pick an old client wrote) resolves to it at runtime.
+// AT-3281: "Anna on top" is the navigation of every account. Whatever an account has stored (nothing,
+// garbage, or a retired pick an old client wrote) resolves to it at runtime, with its sections unless
+// the people variant is picked.
 describe('sidebar navigation (AT-3281)', () => {
     it('defaults to "Anna on top"', () => {
         expect(DEFAULT_SIDEBAR_NAVIGATION_MODE).toBe(SIDEBAR_NAVIGATION_SECTIONS_TOP)
@@ -36,6 +39,14 @@ describe('sidebar navigation (AT-3281)', () => {
         expect(getSidebarNavigationMode(mode)).toBe(SIDEBAR_NAVIGATION_SECTIONS_TOP)
         expect(isSectionsTopSidebarNavigation(mode)).toBe(true)
         expect(isSimpleSidebarNavigation(mode)).toBe(false)
+        expect(isPeopleSidebarNavigation(mode)).toBe(false)
+    })
+
+    it('keeps a picked people variant, which is "Anna on top" in everything but the rows', () => {
+        expect(getSidebarNavigationMode(SIDEBAR_NAVIGATION_PEOPLE)).toBe(SIDEBAR_NAVIGATION_PEOPLE)
+        expect(isPeopleSidebarNavigation(SIDEBAR_NAVIGATION_PEOPLE)).toBe(true)
+        expect(isSectionsTopSidebarNavigation(SIDEBAR_NAVIGATION_PEOPLE)).toBe(true)
+        expect(isSimpleSidebarNavigation(SIDEBAR_NAVIGATION_PEOPLE)).toBe(false)
     })
 
     it('keeps the retired values apart from the internal shared-link mode', () => {
@@ -51,8 +62,8 @@ describe('sidebar navigation (AT-3281)', () => {
     })
 })
 
-// No migration (AT-3281, decided with the user): nothing writes the mode any more, and nothing stamps
-// one in, so the runtime rule above is the only thing that decides the navigation.
+// No migration (AT-3281, decided with the user): nothing stamps a mode in, and only the "Sidebar shows"
+// setting writes one.
 describe('the stored sidebar navigation is left alone (AT-3281)', () => {
     it('mapUserData keeps a missing mode unset instead of filling in a default', () => {
         const source = read('utils/backends/firestore.js')
@@ -70,7 +81,7 @@ describe('the stored sidebar navigation is left alone (AT-3281)', () => {
         expect(body.slice(0, end > 0 ? end : undefined)).not.toContain('sidebarNavigationMode')
     })
 
-    it('nothing writes the mode to Firestore any more (the Settings pick is gone)', () => {
+    it('only the setter of the "Sidebar shows" setting writes the mode to Firestore', () => {
         const writers = []
         const walk = dir => {
             for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -87,10 +98,10 @@ describe('the stored sidebar navigation is left alone (AT-3281)', () => {
         }
         ;['components', 'utils', 'redux', 'functions'].forEach(dir => walk(path.join(ROOT, dir)))
 
-        expect(writers).toEqual([])
+        expect(writers).toEqual(['utils/backends/Users/usersFirestore.js'])
     })
 
-    it('Settings offers no navigation choice any more', () => {
+    it('Settings does not offer the retired navigations any more', () => {
         const source = read('components/SettingsView/Customizations/Customizations.js')
 
         expect(source).not.toMatch(/SidebarNavigation/)

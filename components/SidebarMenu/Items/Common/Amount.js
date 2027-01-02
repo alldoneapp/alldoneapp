@@ -4,13 +4,13 @@ import { useSelector } from 'react-redux'
 
 import AmountBadge from '../../ProjectFolding/Common/AmountBadge'
 import useCollapsibleSidebar from '../../Collapsible/UseCollapsibleSidebar'
+import useBoardHighlight from './useBoardHighlight'
 
 export default function Amount({ userId, projectColor, projectId }) {
-    const currentUserId = useSelector(state => state.currentUser.uid)
     const sidebarNumbersInProject = useSelector(state => state.sidebarNumbers[projectId])
     const { expanded } = useCollapsibleSidebar()
 
-    const highlight = currentUserId === userId
+    const highlight = useBoardHighlight(userId)
 
     const amount = sidebarNumbersInProject
         ? sidebarNumbersInProject[userId] > 0

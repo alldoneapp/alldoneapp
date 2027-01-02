@@ -1293,6 +1293,10 @@ export async function setUserHomeMode(userId, homeMode) {
     getDb().doc(`users/${userId}`).update({ homeMode })
 }
 
+export async function setUserSidebarNavigationMode(userId, sidebarNavigationMode) {
+    getDb().doc(`users/${userId}`).update({ sidebarNavigationMode })
+}
+
 export async function setUserOKRPrivacyMode(userId, okrPrivacyMode) {
     updateUserData(userId, { okrPrivacyMode }, null)
 }

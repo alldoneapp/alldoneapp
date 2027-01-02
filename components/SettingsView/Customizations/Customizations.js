@@ -20,6 +20,7 @@ import UserTimezone from './Properties/UserTimezone'
 import Theme from './Properties/Theme'
 import Appearance from './Properties/Appearance'
 import HomeMode from './Properties/HomeMode'
+import SidebarContent from './Properties/SidebarContent'
 import Language from './Properties/Language'
 import AutoPostponeAfterDaysOverdue from './Properties/AutoPostponeAfterDaysOverdue'
 import { useTranslator } from '../../../i18n/TranslationService'
@@ -69,6 +70,7 @@ const Customizations = () => {
 
                 <View style={localStyles.settingsColumn}>
                     <HomeMode userId={loggedUser.uid} homeMode={getHomeMode(loggedUser)} />
+                    <SidebarContent userId={loggedUser.uid} sidebarNavigationMode={loggedUser.sidebarNavigationMode} />
                     <Appearance userId={loggedUser.uid} />
                     <Theme userId={loggedUser.uid} themeName={loggedUser.themeName} />
                     <AutoPostponeAfterDaysOverdue
