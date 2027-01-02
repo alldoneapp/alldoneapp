@@ -14,6 +14,7 @@ import { getDvMainTabLink } from '../../../../utils/LinkingHelper'
 import { getNotesCollaborationServerData } from '../../../../utils/backends/firestore'
 import { unmountEmbedReactRoots } from '../../../Feeds/CommentsTextInput/autoformat/formats/embedReactRoot'
 import { createNoteCollaborationProvider } from './noteCollaborationProvider'
+import { ensureEditorFormats } from '../../../Feeds/CommentsTextInput/editorFormatsRegistry'
 
 // `note` ({ projectId, noteId }) joins that note's live room, authenticated like the editor
 // (noteCollaborationProvider.js). Without it the editor is a throwaway one that only needs the
@@ -32,6 +33,7 @@ const getQuillCollaborationData = (note, noteData) => {
         : new WebsocketProvider(serverUrl, v4(), ydoc, { connect: false })
 
     const tempContainer = document.createElement('div')
+    ensureEditorFormats()
     const quill = new Quill(tempContainer)
     const type = ydoc.getText('quill')
 

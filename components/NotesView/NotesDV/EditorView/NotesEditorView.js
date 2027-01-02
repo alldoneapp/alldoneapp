@@ -39,6 +39,7 @@ import EditorToolbar, {
     UnderlineIcon,
 } from './EditorToolbar'
 import './toolbar-styles.css'
+import { exportRef, setExportRef, setLoadedNote } from './noteEditorRef'
 import TasksHelper from '../../../TaskListView/Utils/TasksHelper'
 import Backend from '../../../../utils/BackendBridge'
 import { beginLoadingOperation } from '../../../../utils/redux/loadingOperation'
@@ -141,9 +142,6 @@ icons['list'] = { bullet: ListBulleted, ordered: ListNumbered }
 icons['image'] = File
 icons['indent'] = { '+1': IncreaseIndent, '-1': DecreaseIndent }
 
-export let exportRef = null
-export let exportLoadingRef = null
-export let loadedNote = null
 const SAVE_INTERVAL = 3000
 const MAX_SAVE_INTERVAL = 15000
 // Content this client only RECEIVED (a collaborator typing) is persisted far
@@ -234,7 +232,6 @@ const NotesEditorView = ({
     }, [storageRefreshing, contentUnavailableOffline, dispatch])
     const isInitialRefs = useRef(true)
     const noteUnmountedRef = useRef(false)
-    exportLoadingRef = loadingRef.current
     const scrollbarGone = useRef(null)
     const scrollRef = useRef()
     const scrollYPos = useRef(0)
@@ -921,7 +918,7 @@ const NotesEditorView = ({
         dispatch([setIsLoadingNoteData(true)])
         quillRef.current.blur()
 
-        loadedNote = note
+        setLoadedNote(note)
         dispatch(setQuillEditorProjectId(projectId))
         writeBrowserURL()
 
@@ -1047,7 +1044,6 @@ const NotesEditorView = ({
                 checkMaxLength()
                 setContentUnavailableOffline(false)
                 loadingRef.current = false
-                exportLoadingRef = false
                 dispatch([setIsLoadingNoteData(false)])
                 if (dirtyEditor.current) autosave()
             } catch (error) {
@@ -1584,7 +1580,7 @@ const NotesEditorView = ({
                 <NoteQuill
                     ref={el => {
                         reactQuillRef = el
-                        exportRef = el
+                        setExportRef(el)
                     }}
                     theme="snow"
                     onChange={handleChange}

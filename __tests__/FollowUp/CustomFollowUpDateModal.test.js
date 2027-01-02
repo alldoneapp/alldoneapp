@@ -12,6 +12,9 @@ jest.mock('react-native-calendars', () => ({
     Calendar: 'Calendar',
     LocaleConfig: { locales: {}, defaultLocale: 'en' },
 }))
+jest.mock('../../components/UIComponents/Calendar/AppCalendar', () =>
+    jest.requireActual('../../components/UIComponents/Calendar/CalendarGrid')
+)
 
 // MyPlatform.osType only consults window.navigator off the mobile path,
 // and the react-native preset reports ios.

@@ -207,8 +207,20 @@ first content comes at ~1220 → ~980 ms (a public booking page: ~1180 → ~945 
   is loaded renders in its first pass, like a static import. The service worker precaches all of them.
 - A failed load shows a message with "Try again" and retries by itself when the connection is back. A
   second failure while online means a release removed the file: the button then reloads into it.
-- Still in the start bundle only because a global dialog imports it: the note editor
-  (`RichCommentModal`) and the calendar (`DueDateModal`), together ~1.2 MB of source.
+- The note editor and the calendar are out of the start too (2027-01-02): start files 10.8 → 10.3 MB
+  (gzip 2.72 → 2.59 MB), main script ~800 → ~767 ms, first content ~985 → ~946 ms in the same setup.
+  The note editor was there only because small files read `exportRef` from it; that now lives in
+  `EditorView/noteEditorRef.js`. What the text fields need from it stayed at the start, see
+  `editor-quill-yjs.md`. Every date picker shows `AppCalendar`, which loads `CalendarGrid`
+  (react-native-calendars) the same way as a screen and keeps a month's height (319 px) until then.
+- **Moving an import can break modules that are not part of the change.** The app has import circles, and
+  Babel turns a value read too early into `undefined` with no error (a `Set` of constants, a map of
+  functions). When imports of start modules move, build unminified without module concatenation, wrap the
+  exports of unfinished modules in a `Proxy` in the webpack runtime, and compare the reads that return
+  `undefined` with the state before. That found a comment popup reading `watchChat` too early.
+- `LazyScreen.test.js` walks the static imports from `App.js` and prints the chain that reaches a part
+  which loads on demand. `createLazyScreen` is a function declaration on purpose: `Button` → store → text
+  formats → `AppCalendar` is an import circle, and a `const` would be undefined in it.
 
 **Per-item listeners and dead watcher entries.** `watchVmSessionStatus` now shares one Firestore
 listener per `vmSessions` document between `TaskFiltersLine` and every row's

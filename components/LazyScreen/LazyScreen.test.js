@@ -130,45 +130,66 @@ it('preloads one screen after the other, past a failure, and stops when told to'
     expect(await loadScreen('B')).toBe(Screen)
 })
 
-// One static import anywhere puts a screen back into the start bundle without any visible sign.
+// A static import on any path from the start puts a part back into the start bundle, with no visible sign.
 describe('the start bundle', () => {
     const root = path.resolve(__dirname, '../..')
-    const loaderSource = fs.readFileSync(path.join(__dirname, 'screenLoaders.js'), 'utf8')
-    const screens = [...loaderSource.matchAll(/(\w+): \(\) =>\s*import\([^']*'([^']+)'\)/g)].map(([, name, file]) => ({
-        name,
-        file: path.resolve(__dirname, file),
-    }))
+    const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+    const loaded = [
+        ...read('components/LazyScreen/screenLoaders.js').matchAll(/(\w+): \(\) =>\s*import\([^']*'([^']+)'\)/g),
+    ].map(([, name, file]) => ({ name, file: path.relative(root, path.resolve(__dirname, `${file}.js`)) }))
 
-    const sources = []
-    const collect = dir =>
-        fs.readdirSync(dir, { withFileTypes: true }).forEach(entry => {
-            const full = path.join(dir, entry.name)
-            if (entry.isDirectory()) {
-                if (!/^(node_modules|__tests__|__mocks__)$/.test(entry.name)) collect(full)
-            } else if (/\.js$/.test(entry.name) && !/\.test\.js$/.test(entry.name)) sources.push(full)
-        })
-    ;['components', 'hooks', 'redux', 'URLSystem', 'utils'].forEach(dir => collect(path.join(root, dir)))
-    ;['App.js', 'AppContent.js', 'AppNavigator.js'].forEach(file => sources.push(path.join(root, file)))
+    const resolveFile = (from, target) =>
+        [target, `${target}.js`, `${target}/index.js`]
+            .map(candidate => path.resolve(path.dirname(from), candidate))
+            .find(candidate => /\.js$/.test(candidate) && fs.existsSync(candidate))
 
-    it('has no static import of a screen that loads on demand', () => {
-        expect(screens).toHaveLength(24)
-        const files = new Map(screens.map(screen => [screen.file, screen.name]))
-        const found = []
-        sources.forEach(source => {
-            const code = fs.readFileSync(source, 'utf8')
-            for (const [, target] of code.matchAll(/(?:from\s+|require\(|^import\s+)'(\.[^']+)'/gm)) {
-                const resolved = path.resolve(path.dirname(source), target)
-                if (files.has(resolved)) found.push(`${path.relative(root, source)} -> ${files.get(resolved)}`)
+    // Every app file the start reaches through static imports, with the file that first imports it.
+    const collectStartFiles = () => {
+        const importedBy = new Map([[path.join(root, 'App.js'), null]])
+        for (const file of importedBy.keys()) {
+            const code = fs.readFileSync(file, 'utf8')
+            for (const [, target] of code.matchAll(/(?:\bfrom\s+|\brequire\(|^import\s+)'(\.[^']+)'/gm)) {
+                const resolved = resolveFile(file, target)
+                if (resolved && !importedBy.has(resolved)) importedBy.set(resolved, file)
             }
-        })
+        }
+        return importedBy
+    }
+
+    it('reaches no part that loads on demand', () => {
+        const importedBy = collectStartFiles()
+        // The walk works: it gets from App.js to the task board and the text fields.
+        expect(importedBy.has(path.join(root, 'components/TaskListView/MainTasksView.js'))).toBe(true)
+        expect(importedBy.has(path.join(root, 'components/Feeds/CommentsTextInput/CustomTextInput3.js'))).toBe(true)
+
+        expect(loaded).toHaveLength(25)
+        const found = [
+            ...loaded.map(({ file }) => file),
+            'components/NotesView/NotesDV/EditorView/NotesEditorView.js',
+            'components/NotesView/NotesDV/EditorView/EditorToolbar.js',
+        ]
+            .filter(file => importedBy.has(path.join(root, file)))
+            .map(file => {
+                const chain = []
+                for (let at = path.join(root, file); at; at = importedBy.get(at)) chain.push(path.relative(root, at))
+                return chain.join(' <- ')
+            })
         expect(found).toEqual([])
     })
 
-    it('knows every screen that is preloaded or asked for', () => {
-        const names = screens.map(screen => screen.name)
-        const asked = ['AppNavigator.js', 'components/RootView/MainViewsContainer.js'].flatMap(file =>
-            [...fs.readFileSync(path.join(root, file), 'utf8').matchAll(/createLazyScreen\('(\w+)'\)/g)].map(m => m[1])
-        )
+    // The database layer loads first. With the formats in it, most of the UI ran before the store and
+    // the comment popup read a function that did not exist yet.
+    it('keeps the text formats out of the database layer', () => {
+        expect(read('components/NotesView/NotesDV/EditorView/notesHelper.js')).not.toMatch(/\/editorFormats'/)
+    })
+
+    it('knows every part that is preloaded or asked for', () => {
+        const names = loaded.map(({ name }) => name)
+        const asked = [
+            'AppNavigator.js',
+            'components/RootView/MainViewsContainer.js',
+            'components/UIComponents/Calendar/AppCalendar.js',
+        ].flatMap(file => [...read(file).matchAll(/createLazyScreen\('(\w+)'/g)].map(match => match[1]))
         expect([...asked].sort()).toEqual([...names].sort())
         expect(names).toEqual(expect.arrayContaining(PRELOADED_SCREENS))
     })

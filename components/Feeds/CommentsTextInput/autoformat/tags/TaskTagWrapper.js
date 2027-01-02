@@ -4,7 +4,7 @@ import AppPopover from '../../../../UIComponents/ModalShell/AppPopover'
 import { useSelector } from 'react-redux'
 
 import TaskTag from '../../../../Tags/TaskTag'
-import { exportRef } from '../../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import { quillTextInputRefs } from '../../CustomTextInput3'
 import { getQuillEditorRef } from '../../textInputHelper'
 import ManageTaskModal from '../../../../UIComponents/FloatModals/ManageTaskModal/ManageTaskModal'

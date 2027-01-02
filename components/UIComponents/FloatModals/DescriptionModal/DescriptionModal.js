@@ -8,7 +8,7 @@ import { applyPopoverWidth } from '../../../../utils/HelperFunctions'
 import AttachmentsSelectorModal from '../AttachmentsSelectorModal'
 import { insertAttachmentInsideEditor } from '../../../Feeds/CommentsTextInput/textInputHelper'
 import { updateNewAttachmentsData } from '../../../Feeds/Utils/HelperFunctions'
-import { exportRef } from '../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import { removeModal, storeModal, TASK_DESCRIPTION_MODAL_ID } from '../../../ModalsManager/modalsManager'
 import {
     FEED_TASK_OBJECT_TYPE,

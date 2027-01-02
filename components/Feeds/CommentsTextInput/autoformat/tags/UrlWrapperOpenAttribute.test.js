@@ -36,7 +36,7 @@ jest.mock('../../../../NotesView/NotesDV/EditorView/TagsInteractionPopup', () =>
     const React = require('react')
     return () => React.createElement('span', { 'data-edit-field': 'true' })
 })
-jest.mock('../../../../NotesView/NotesDV/EditorView/NotesEditorView', () => ({ exportRef: null }))
+jest.mock('../../../../NotesView/NotesDV/EditorView/noteEditorRef', () => ({ exportRef: null }))
 jest.mock('../../CustomTextInput3', () => ({ quillTextInputIsCalendarTask: {}, quillTextInputRefs: {} }))
 jest.mock('../../../../../utils/LinkingHelper', () => ({
     addProtocol: url => url,

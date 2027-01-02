@@ -11,6 +11,7 @@ export const WORKFLOW_MODAL_ID = 'workflow'
 export const exitsOpenModals = () => false
 export const popoverToCenter = () => ({ top: 16, left: 16 })
 export const loadQuill = () => {}
+export const registerEditorFormats = () => {}
 export const getDvMainTabLink = (projectId, id, type) => `/projects/${projectId}/${type}/${id}/editor`
 export const formatUrl = text => text
 export const getUrlObject = url => ({ url, type: 'plain' })

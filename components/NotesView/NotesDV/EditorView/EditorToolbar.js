@@ -20,26 +20,14 @@ import QuillCursors from 'quill-cursors'
 import './noteAttachmentDrop'
 import './markdownTableEditing'
 import '../../../Feeds/CommentsTextInput/quill2Setup'
+import { registerEditorFormats } from '../../../Feeds/CommentsTextInput/editorFormats'
 import EditorsGroup from './EditorsGroup/EditorsGroup'
 import { useSelector } from 'react-redux'
-import Hashtag from '../../../Feeds/CommentsTextInput/autoformat/formats/hashtag'
-import CommentTagFormat from '../../../Feeds/CommentsTextInput/autoformat/formats/commentTagFormat'
-import Attachment from '../../../Feeds/CommentsTextInput/autoformat/formats/attachment'
-import CustomImageFormat from '../../../Feeds/CommentsTextInput/autoformat/formats/customImageFormat'
-import Mention from '../../../Feeds/CommentsTextInput/autoformat/formats/mention'
-import Url from '../../../Feeds/CommentsTextInput/autoformat/formats/url'
-import Email from '../../../Feeds/CommentsTextInput/autoformat/formats/email'
-import Karma from '../../../Feeds/CommentsTextInput/autoformat/formats/karma'
-import VideoFormat from '../../../Feeds/CommentsTextInput/autoformat/formats/videoFormat'
-import TaskTagFormat from '../../../Feeds/CommentsTextInput/autoformat/formats/taskTagFormat'
-import ArtifactEmbed from '../../../Feeds/CommentsTextInput/autoformat/formats/artifactEmbed'
-import Autoformat, { AutoformatHelperAttribute } from '../../../Feeds/CommentsTextInput/autoformat/modules/autoformat'
-import MarkdownTableFormat from './MarkdownTableFormat'
 import domServer from 'react-dom/server'
 import dom from 'react-dom'
 import Shortcut, { SHORTCUT_LIGHT } from '../../../UIControls/Shortcut'
 import { uniqBy } from 'lodash'
-import { exportRef, loadedNote } from './NotesEditorView'
+import { exportRef, loadedNote } from './noteEditorRef'
 import Icon from '../../../Icon'
 import { shortcutNotePreviewMount, shortcutNotePreviewUnmount } from '../../../../utils/HelperFunctions'
 import NotesAttachmentsSelectorModal from '../../../UIComponents/FloatModals/NotesAttachmentsSelectorModal'
@@ -63,7 +51,6 @@ import {
 } from '../../../Feeds/Utils/HelperFunctions'
 import { getDvChatTabLink, getDvMainTabLink, getUrlObject } from '../../../../utils/LinkingHelper'
 import { BACKGROUND_COLORS, TEXT_COLORS } from '../../../../utils/ColorConstants'
-import MilestoneTag from '../../../Feeds/CommentsTextInput/autoformat/formats/milestoneTag'
 import { translate } from '../../../../i18n/TranslationService'
 import { checkIsLimitedByTraffic } from '../../../Premium/PremiumHelper'
 import { quillTextInputProjectIds } from '../../../Feeds/CommentsTextInput/CustomTextInput3'
@@ -622,45 +609,9 @@ function redoChange() {
     this.quill.history.redo()
 }
 
-const Size = Quill.import('formats/size')
-Size.whitelist = ['extra-small', 'small', 'medium', 'large']
-Quill.register(Size, true)
-
-const Font = Quill.import('formats/font')
-Font.whitelist = ['arial', 'comic-sans', 'courier-new', 'georgia', 'helvetica', 'lucida']
-Quill.register(Font, true)
+registerEditorFormats()
 Quill.register('modules/cursors', QuillCursors)
-// Quill.register('modules/imageDrop', ImageDrop)
 // `modules/noteAttachmentDrop` registers itself on import (see noteAttachmentDrop.js).
-Quill.register({
-    'modules/autoformat': Autoformat,
-    'formats/hashtag': Hashtag,
-    'formats/mention': Mention,
-    'formats/url': Url,
-    'formats/email': Email,
-    'formats/commentTagFormat': CommentTagFormat,
-    'formats/attachment': Attachment,
-    'formats/customImageFormat': CustomImageFormat,
-    'formats/videoFormat': VideoFormat,
-    'formats/taskTagFormat': TaskTagFormat,
-    'formats/artifactEmbed': ArtifactEmbed,
-    'formats/markdownTable': MarkdownTableFormat,
-    'formats/autoformat-helper': AutoformatHelperAttribute,
-    'formats/karma': Karma,
-    'formats/milestoneTag': MilestoneTag,
-})
-
-const LinkFormat = Quill.import('formats/link')
-const builtInFunc = LinkFormat.sanitize
-LinkFormat.sanitize = function customSanitizeLinkInput(linkValueInput) {
-    let val = linkValueInput
-
-    // do nothing, since this implies user's already using a custom protocol
-    if (/^\w+:/.test(val));
-    else if (!/^https?:/.test(val)) val = 'https://' + val
-
-    return builtInFunc.call(this, val) // retain the built-in logic
-}
 
 const convertContentToText = (projectId, deltaContent) => {
     let textExtended = ''

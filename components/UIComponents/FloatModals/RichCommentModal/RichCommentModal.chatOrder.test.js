@@ -82,7 +82,7 @@ jest.mock('../../../Feeds/CommentsTextInput/textInputHelper', () => ({
 jest.mock('../../../Feeds/Utils/HelperFunctions', () => ({
     updateNewAttachmentsData: jest.fn(async (projectId, text) => text),
 }))
-jest.mock('../../../NotesView/NotesDV/EditorView/NotesEditorView', () => ({ exportRef: null }))
+jest.mock('../../../NotesView/NotesDV/EditorView/noteEditorRef', () => ({ exportRef: null }))
 jest.mock('../../../ModalsManager/modalsManager', () => ({
     BOT_OPTION_MODAL_ID: 'bot-option',
     BOT_WARNING_MODAL_ID: 'bot-warning',

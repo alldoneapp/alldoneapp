@@ -1,7 +1,7 @@
 /**
- * The screens that are not needed to start the app, each loaded in a file of its own the first time it
- * is opened (see LazyScreen.js). In a module of its own so tests can replace it: Jest's Babel setup does
- * not transform dynamic `import()`.
+ * The screens (and the calendar) that are not needed to start the app, each loaded in a file of its own
+ * the first time it is opened (see LazyScreen.js). In a module of its own so tests can replace it: Jest's
+ * Babel setup does not transform dynamic `import()`.
  *
  * A screen only leaves the start bundle while nothing else imports it statically.
  */
@@ -11,6 +11,7 @@ export const SCREEN_LOADERS = {
     ArtifactsView: () => import(/* webpackChunkName: "screen-artifacts" */ '../ArtifactsView/ArtifactsView'),
     AssistantDetailedView: () =>
         import(/* webpackChunkName: "screen-assistant" */ '../AssistantDetailedView/AssistantDetailedView'),
+    CalendarGrid: () => import(/* webpackChunkName: "calendar" */ '../UIComponents/Calendar/CalendarGrid'),
     ChatDetailedView: () => import(/* webpackChunkName: "screen-chat" */ '../ChatsView/ChatDetailedView'),
     ChatsView: () => import(/* webpackChunkName: "screen-chats" */ '../ChatsView/ChatsView'),
     ContactDetailedView: () =>

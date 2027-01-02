@@ -1,7 +1,8 @@
 import React from 'react'
 import { render, act } from '@testing-library/react'
 import * as Y from 'yjs'
-import NotesEditorView, { exportRef } from './NotesEditorView'
+import NotesEditorView from './NotesEditorView'
+import { exportRef } from './noteEditorRef'
 import { installAppResumeListener } from '../../../../utils/appResume'
 import { clearPendingNoteUpload, hasPendingNoteUpload } from '../../../../utils/Notes/pendingNoteUploads'
 

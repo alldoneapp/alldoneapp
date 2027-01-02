@@ -69,8 +69,12 @@ import {
     MILESTONE_TAG_TRIGGER,
     VIDEO_TRIGGER,
 } from '../Utils/HelperFunctions'
+// Its `.ql-editor` rules style every editor, this field included, not only notes. Before ./styles.css,
+// whose rules for the text fields have to win.
+import '../../NotesView/NotesDV/EditorView/toolbar-styles.css'
 import './styles.css'
 import './quill2Setup'
+import { registerEditorFormats } from './editorFormats'
 import {
     formatUrl,
     getUrlObject,
@@ -199,6 +203,7 @@ function CustomTextInput3(
     },
     ref
 ) {
+    registerEditorFormats()
     const dispatch = useDispatch()
     const showMentionPopupRef = useRef(false)
     const quillRef = useRef(null)

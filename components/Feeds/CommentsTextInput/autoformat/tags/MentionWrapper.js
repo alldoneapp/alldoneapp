@@ -7,7 +7,7 @@ import TagsInteractionPopup from '../../../../NotesView/NotesDV/EditorView/TagsI
 import MentionTag from './MentionTag'
 import { colors } from '../../../../styles/global'
 import { setSearchText, showGlobalSearchPopup } from '../../../../../redux/actions'
-import { exportRef } from '../../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import { quillTextInputRefs } from '../../CustomTextInput3'
 import { getQuillEditorRef, NOT_USER_MENTIONED } from '../../textInputHelper'
 import { dismissPopupInBackground } from '../../../../../utils/HelperFunctions'
