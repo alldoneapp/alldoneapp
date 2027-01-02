@@ -31,7 +31,8 @@ The job runs as four parallel copies (`parallel: 4`). Each copy takes the suites
 whose path hashes to its number (`CI_NODE_INDEX` of `CI_NODE_TOTAL`), so the
 copies together run every selected suite exactly once, also when one copy falls
 back to the complete suite. A copy that gets none of the selected suites passes
-and says so; `deploy:web` waits for all copies.
+and says so; `deploy:web` waits for all copies. On GitHub both `test-web` (main and
+develop) and `test-web-branch` (every other branch) run as these four parts.
 
 Logs state the selection reason and selected/total suite counts. Test failures
 remain blocking, and `web-test-result.json` is written only after tests pass.

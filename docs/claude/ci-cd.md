@@ -338,6 +338,10 @@ the shared `ci/` scripts. Where it says `master`, a GitLab job name or a protect
   that cannot list the suites runs all of them. `needs` on the job waits for all copies.
   A job without `parallel` has `CI_NODE_TOTAL=1` and no index, which reads as "not split".
   The cost is three more job start-ups (about 45 seconds each) per pipeline.
+  On GitHub the matrix of `test-web` and, since 2027-01-02, of `test-web-branch` sets the same
+  two variables. In one job a branch that triggers the full suite took eleven minutes (PR 13),
+  while the same suite took two to three on main. Each part selects the suites itself, so a
+  targeted run repeats the discovery four times; the parts stay correct because the split is by path.
 - **The suites related to the changed files are found in one Jest process
   (`ci/listRelatedJestTests.js`, 2026-11-18).** The runner needs the answer per file, because
   a changed file that no suite depends on makes it run every suite, and it used to start
