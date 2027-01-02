@@ -908,6 +908,55 @@ async function syncVmStatusCommentPreview(pendingWebhook, text) {
     await Promise.all(previewUpdates)
 }
 
+// Printed by the setup script when a resumed checkout belongs to another repository.
+const GIT_UNRELATED_HISTORY_MARKER = 'GIT_SETUP_UNRELATED_HISTORY'
+
+// Installed into the checkout's hooks directory by the setup script. A sandbox can hold local
+// branches and tags of a repository the project was connected to before (a resumed thread, or a
+// golden snapshot built from it); pushing one would upload that whole history to the repository
+// connected now. So a push may not bring in a root commit the base branch does not have. This is
+// stricter than "has a common ancestor": a merge with --allow-unrelated-histories has one and
+// still carries the other history. Anything that cannot be checked is refused.
+const GIT_PRE_PUSH_HOOK = `#!/bin/sh
+# alldone-history-guard
+base=$(git config --get alldone.baseBranch)
+base_ref="refs/remotes/origin/$base"
+updates=$(cat)
+refuse() {
+  echo "Push refused: $1" >&2
+  exit 1
+}
+if [ -n "$updates" ]; then
+  git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null || refuse "origin/$base is not available, so the history cannot be checked. Run git fetch origin first."
+fi
+while read -r local_ref local_oid remote_ref remote_oid; do
+  case "$local_oid" in
+    *[!0]*) ;;
+    *) continue ;; # deleting a remote ref uploads nothing
+  esac
+  commit=$(git rev-parse --verify --quiet "$local_oid^{commit}") || refuse "$local_ref is not a commit."
+  new_roots=$(git rev-list --max-parents=0 "$commit" --not "$base_ref") || refuse "the history of $local_ref could not be checked."
+  [ -z "$new_roots" ] && continue
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    refuse "this is a shallow clone, so the history of $local_ref cannot be checked. Run git fetch --unshallow origin first."
+  fi
+  refuse "$local_ref contains history that is unrelated to origin/$base of the connected repository. Do not bypass this check or merge the histories. Create a new branch from origin/$base and apply only the intended changes to it."
+done <<EOF
+$updates
+EOF
+# The repository's own pre-push hook, if it has one.
+if [ -x "$0.repository" ]; then
+  if [ -n "$updates" ]; then printf '%s\\n' "$updates"; fi | "$0.repository" "$@"
+fi
+`
+
+// Runs a hook from the directory the repository had configured as core.hooksPath.
+const GIT_HOOKS_PATH_WRAPPER = `#!/bin/sh
+hook="$(git config --get alldone.hooksPath)/$(basename "$0" .repository)"
+[ -x "$hook" ] || exit 0
+exec "$hook" "$@"
+`
+
 // Static setup script. ALL dynamic values arrive via env vars (so nothing untrusted is
 // interpolated into the script text — no shell injection). The credential helper is
 // single-quoted so $GIT_TOKEN is resolved by git at push time from the live env, not baked
@@ -916,6 +965,10 @@ async function syncVmStatusCommentPreview(pendingWebhook, text) {
 // has a repo too, so GIT_PRESERVE_WORKTREE explicitly distinguishes it from a resumed thread:
 // cold golden checkouts are fast-forwarded to origin/base, while genuine resumes only fetch and
 // leave the agent's working state intact.
+//
+// A resumed branch without a common ancestor with origin/base comes from a repository the project
+// was connected to before. The setup then fails and leaves the checkout as it is: the agent's
+// normal `git push -u origin HEAD` would upload that repository's full history.
 //
 // git is ensured at RUNTIME (not via the E2B template): the worker runs on E2B's prebuilt
 // `claude`/`codex` templates by default — our custom template (functions/e2b-template) is only
@@ -955,10 +1008,53 @@ fi
 cd "$GIT_WORK_TREE"
 git config core.worktree "$GIT_WORK_TREE"
 git remote set-url origin "$GIT_REPO_URL"
+git config alldone.baseBranch "$GIT_BASE_BRANCH"
+hooks_dir="$GIT_DIR/hooks"
+mkdir -p "$hooks_dir"
+if [ -e "$hooks_dir/pre-push" ] && ! grep -q alldone-history-guard "$hooks_dir/pre-push"; then
+  mv -f "$hooks_dir/pre-push" "$hooks_dir/pre-push.repository"
+fi
+# core.hooksPath would make git ignore the guard. Keep the repository's hooks running through
+# wrappers in the default directory instead.
+hooks_path=$(git config --type=path --get core.hooksPath || true)
+if [ -n "$hooks_path" ] && [ "$hooks_path" != "$hooks_dir" ]; then
+  case "$hooks_path" in /*) ;; *) hooks_path="$GIT_WORK_TREE/$hooks_path" ;; esac
+  git config alldone.hooksPath "$hooks_path"
+  for hook in "$hooks_path"/*; do
+    [ -f "$hook" ] && [ -x "$hook" ] || continue
+    name=$(basename "$hook")
+    [ "$name" = pre-push ] && name=pre-push.repository
+    rm -f "$hooks_dir/$name"
+    cat > "$hooks_dir/$name" <<'ALLDONE_HOOK'
+${GIT_HOOKS_PATH_WRAPPER}ALLDONE_HOOK
+    chmod +x "$hooks_dir/$name"
+  done
+  git config --local --unset-all core.hooksPath || true
+  [ -z "$(git config --get core.hooksPath || true)" ] || git config core.hooksPath "$hooks_dir"
+fi
+rm -f "$hooks_dir/pre-push"
+cat > "$hooks_dir/pre-push" <<'ALLDONE_HOOK'
+${GIT_PRE_PUSH_HOOK}ALLDONE_HOOK
+chmod +x "$hooks_dir/pre-push"
 if [ "$fresh_checkout" = true ]; then
   git checkout "$GIT_BASE_BRANCH" 2>/dev/null || true
 elif [ "\${GIT_PRESERVE_WORKTREE:-false}" = true ]; then
+  # A failed fetch ends the script here (set -e), before the histories are compared.
   git fetch origin --prune
+  # merge-base exits 1 for "no common ancestor" and 128 when it could not tell.
+  related=0
+  git merge-base HEAD "refs/remotes/origin/$GIT_BASE_BRANCH" >/dev/null || related=$?
+  if [ "$related" -eq 1 ] && [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    # The common ancestor may only be cut off.
+    git fetch --unshallow origin
+    related=0
+    git merge-base HEAD "refs/remotes/origin/$GIT_BASE_BRANCH" >/dev/null || related=$?
+  fi
+  if [ "$related" -eq 1 ]; then
+    echo "${GIT_UNRELATED_HISTORY_MARKER}" >&2
+    exit 4
+  fi
+  [ "$related" -eq 0 ] || exit "$related"
 else
   git fetch origin --prune
   git checkout -f "$GIT_BASE_BRANCH" 2>/dev/null || git checkout -f -B "$GIT_BASE_BRANCH" "origin/$GIT_BASE_BRANCH"
@@ -1245,6 +1341,10 @@ function buildRepoApiPromptLines(repoApiContext) {
     ]
 }
 
+function getGitProviderName(gitContext) {
+    return gitContext.provider === 'github' ? 'GitHub' : 'GitLab'
+}
+
 // Clone (or refresh, on resume) the repo and configure git auth before the agent runs.
 // Throws a user-facing error on failure so the job fails+refunds instead of running blind.
 async function setupGitRepo(sandbox, gitContext, correlationId, { preserveWorktree = false } = {}) {
@@ -1266,9 +1366,16 @@ async function setupGitRepo(sandbox, gitContext, correlationId, { preserveWorktr
             },
         })
     } catch (err) {
+        const providerName = getGitProviderName(gitContext)
+        if (stderr.includes(GIT_UNRELATED_HISTORY_MARKER)) {
+            throw new Error(
+                `This thread belongs to a repository the project was connected to before. Its branch has no common history with "${gitContext.baseBranch}" in the ${providerName} repository that is connected now, so the run was stopped before anything could be pushed there. ` +
+                    'Please start a new thread for work in the connected repository. The files in this VM were not changed.'
+            )
+        }
         // git error text won't contain the token (the credential helper output is not echoed).
         const detail = (stderr || err.message || '').substring(0, 300)
-        throw new Error(`Could not prepare the connected GitLab repository. ${detail}`)
+        throw new Error(`Could not prepare the connected ${providerName} repository. ${detail}`)
     }
     const setupResult = (stdout || '').match(/GIT_SETUP_OK branch=(\S+) head=(\S+) base=(\S+) preserve=(\S+)/)
     console.log('🖥️ VM JOB: git repo ready', {
@@ -1582,7 +1689,7 @@ function buildAgentPrompt(
     if (gitContext && gitContext.enabled) {
         const base = gitContext.baseBranch
         const isGithub = gitContext.provider === 'github'
-        const providerName = isGithub ? 'GitHub' : 'GitLab'
+        const providerName = getGitProviderName(gitContext)
         const reqName = isGithub ? 'Pull Request' : 'Merge Request'
         parts.push(
             '',
@@ -4180,7 +4287,7 @@ async function runAgentInSandbox(
         await mountSkillsInSandbox(sandbox, enabledSkills, vmJob.agent || DEFAULT_AGENT, vmJob.correlationId)
         await throwIfVmJobCancelled(pendingRef, runtimeGoldCharged)
 
-        // Clone/refresh the connected GitLab repo and configure auth before the agent runs.
+        // Clone/refresh the connected repo and configure auth before the agent runs.
         if (gitContext && gitContext.enabled) {
             if (typeof onActivity === 'function') {
                 onActivity(
