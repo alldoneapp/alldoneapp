@@ -116,4 +116,59 @@ describe('captureTaskUndoStates', () => {
         expect(readFromClient).not.toHaveBeenCalled()
         expect(log).toHaveBeenCalledWith(expect.stringContaining('too many tasks'), expect.any(Object))
     })
+
+    describe('local cache first (AT-3459)', () => {
+        const neverAnswers = () => jest.fn(() => new Promise(() => {}))
+
+        it('does not wait for the server when the cache holds the tasks', async () => {
+            const readFromClient = neverAnswers()
+
+            const states = await captureTaskUndoStates({
+                projectId: PROJECT_ID,
+                taskIds: ['task', 'sub'],
+                readFromCache: clientReader({ task: { name: 'task' }, sub: { parentId: 'task' } }),
+                readFromClient,
+                log,
+            })
+
+            expect(states).toEqual({ task: { name: 'task' }, sub: { parentId: 'task' } })
+            expect(readFromClient).not.toHaveBeenCalled()
+        })
+
+        it('reads a task the cache does not hold, or holds as missing, the regular way', async () => {
+            const readFromClient = clientReader({ absent: { name: 'absent' }, missing: { name: 'missing' } })
+
+            const states = await captureTaskUndoStates({
+                projectId: PROJECT_ID,
+                taskIds: ['task', 'absent', 'missing'],
+                readFromCache: clientReader({ task: { name: 'task' }, absent: new Error('not in the cache') }),
+                readFromClient,
+                log,
+            })
+
+            expect(states).toEqual({
+                task: { name: 'task' },
+                absent: { name: 'absent' },
+                missing: { name: 'missing' },
+            })
+            expect(readFromClient).toHaveBeenCalledTimes(2)
+            expect(log).not.toHaveBeenCalled()
+        })
+
+        it('never takes a parent from the cache: undo puts its whole subtask list back', async () => {
+            const readFromCache = clientReader({ sub: { parentId: 'parent' }, parent: { subtaskIds: ['sub'] } })
+
+            const states = await captureTaskUndoStates({
+                projectId: PROJECT_ID,
+                taskIds: ['sub', 'parent'],
+                taskIdsToReadFresh: ['parent'],
+                readFromCache,
+                readFromClient: clientReader({ parent: { subtaskIds: ['sub', 'added-elsewhere'] } }),
+                log,
+            })
+
+            expect(states.parent).toEqual({ subtaskIds: ['sub', 'added-elsewhere'] })
+            expect(readFromCache).toHaveBeenCalledTimes(1)
+        })
+    })
 })

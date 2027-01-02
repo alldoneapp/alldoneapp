@@ -210,16 +210,19 @@ const getTaskTransitionUndoLabel = (task, stepToMoveId) => {
 // Best-effort by contract (see taskUndoCapture.js): resolves to the captured states, or to
 // null when they could not be read even through the server, in which case the transition
 // simply is not undoable. It never throws and never blocks the move.
-const readTaskDocumentFromClient = async path => {
-    const snapshot = await getDb().doc(path).get()
+const readTaskDocument = async (path, options) => {
+    const snapshot = await getDb().doc(path).get(options)
     return { exists: snapshot.exists, data: snapshot.exists ? snapshot.data() : undefined }
 }
 
-const loadTaskUndoStates = (projectId, taskIds) =>
+// The user is waiting for the write that follows, so this reads the local cache first (AT-3459).
+const loadTaskUndoStates = (projectId, taskIds, parentId) =>
     captureTaskUndoStates({
         projectId,
-        taskIds,
-        readFromClient: readTaskDocumentFromClient,
+        taskIds: [...taskIds, parentId],
+        taskIdsToReadFresh: [parentId],
+        readFromCache: path => readTaskDocument(path, { source: 'cache' }),
+        readFromClient: path => readTaskDocument(path),
         readFromServer: readDocumentDirectlyFromServer,
     })
 
@@ -3030,7 +3033,7 @@ export async function moveTasksFromMiddleOfWorkflow(
     const { loggedUser, loggedUserProjectsMap } = store.getState()
     const { parentId, subtaskIds = [], userId, stepHistory, userIds } = task
     const transitionDate = Date.now()
-    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, parentId, ...subtaskIds])
+    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, ...subtaskIds], parentId)
 
     if (task.workflowTask && stepToMoveId === OPEN_STEP) {
         const firstWorkflowStepId = getWorkflowStepsIdsSorted(getUserWorkflow(projectId, userId, task))[0]
@@ -3314,7 +3317,7 @@ export async function moveTasksFromOpen(
     const loggedUserId = loggedUser.uid
     const completionDate = Date.now()
     const { parentId, subtaskIds = [], userId } = task
-    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, parentId, ...subtaskIds])
+    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, ...subtaskIds], parentId)
 
     // Completion/workflow-move comments must never trigger an assistant reply,
     // even when the task/thread has an assistant enabled — hence skipAssistantTrigger = true.
@@ -3481,7 +3484,7 @@ export async function moveTasksFromOpen(
 
 export async function moveTasksFromDone(projectId, task, stepToMoveId) {
     const { stepHistory, parentId, subtaskIds = [], userId, estimations } = task
-    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, parentId, ...subtaskIds])
+    const undoBeforeStates = await loadTaskUndoStates(projectId, [task.id, ...subtaskIds], parentId)
 
     if (task.workflowTask && stepToMoveId === OPEN_STEP) {
         const firstWorkflowStepId = getWorkflowStepsIdsSorted(getUserWorkflow(projectId, task.userId, task))[0]

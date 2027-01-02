@@ -529,6 +529,19 @@ What the client does now (`utils/backends/Tasks/optimisticTaskProjectMove.js`,
 Not covered: workstream boards (`watchStreamAndUserOpenTasksInBatches`) and other lists that do not
 subscribe to the optimistic bus still update when the server's documents change.
 
+## Nothing may wait for the server before a completion is written (AT-3459)
+
+The lists change when the write is issued locally. `moveTasksFromOpen` (and the other workflow moves)
+first captures the task for undo, and a plain Firestore `get()` waits for the server even when a
+listener already holds the document. The ticked-off row had collapsed by then. When it was the last
+one of a goal or project, the empty block stayed for the whole round trip and only then played its
+exit. At 2 s round trip that was 2 s; from the cache it is a few milliseconds.
+
+`captureTaskUndoStates` therefore reads the local cache first, and the server only for a task the
+cache does not hold. A subtask's parent is still read from the server, because undo puts its complete
+`subtaskIds` back. Do not add another server read before the batch commit; postponing has the same
+rule (`getTaskSnapshotCacheFirst`). Pinned by `completeTaskWithoutWaiting.test.js`.
+
 ## The project row answers like the goal row: postpone and move show their result first (AT-3188)
 
 Karsten (2026-11-28): postponing or moving tasks through the project row must look like doing it

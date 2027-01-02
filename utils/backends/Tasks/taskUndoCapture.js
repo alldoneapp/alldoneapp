@@ -29,10 +29,26 @@ import { MAX_UNDO_OPERATIONS } from '../../undo/undoActions'
  * before the matching rules change a read of a missing task document was itself reported as
  * `permission-denied`, so this path only became reachable together with it.
  *
- * Both readers resolve to `{ exists, data }`; the compat snapshot and the REST helper are
+ * The read must not delay the write either (AT-3459). A regular client read waits for the server,
+ * and until the write is issued the lists do not change: a row that was ticked off had already
+ * collapsed, but the empty goal or project around it stayed for the whole round trip. So the local
+ * cache (`readFromCache`) answers first. The lists listen to these documents, so the cache holds the
+ * state the user sees. A document it does not hold, or holds as missing, goes to the regular read.
+ * `taskIdsToReadFresh` skips the cache: undo puts a parent's complete `subtaskIds` back, and an
+ * outdated list would drop subtasks.
+ *
+ * All readers resolve to `{ exists, data }`; the compat snapshot and the REST helper are
  * adapted at the call site. Never throws.
  */
-export const captureTaskUndoStates = async ({ projectId, taskIds, readFromClient, readFromServer, log }) => {
+export const captureTaskUndoStates = async ({
+    projectId,
+    taskIds,
+    taskIdsToReadFresh = [],
+    readFromCache,
+    readFromClient,
+    readFromServer,
+    log,
+}) => {
     const warn = typeof log === 'function' ? log : console.warn
     const uniqueTaskIds = Array.from(new Set((taskIds || []).filter(Boolean)))
     if (uniqueTaskIds.length === 0) return {}
@@ -46,6 +62,14 @@ export const captureTaskUndoStates = async ({ projectId, taskIds, readFromClient
 
     const readOne = async taskId => {
         const path = `items/${projectId}/tasks/${taskId}`
+        if (typeof readFromCache === 'function' && !taskIdsToReadFresh.includes(taskId)) {
+            try {
+                const cached = await readFromCache(path)
+                if (cached?.exists) return cached
+            } catch (error) {
+                // Not in the cache: the regular read below answers.
+            }
+        }
         let clientError
         try {
             return await readFromClient(path)
