@@ -1445,6 +1445,240 @@ describe('VM Git checkout setup', () => {
         expect(env.GIT_DIR).toBe('/home/user/git-metadata/repo')
         expect(env.GIT_WORK_TREE).toBe('/home/user/repo')
     })
+
+    describe('unrelated history after switching repositories', () => {
+        const childProcess = require('child_process')
+        const fs = require('fs')
+        const os = require('os')
+        const path = require('path')
+        let root
+        let setupEnv
+
+        const run = (command, options = {}) => {
+            const env = { ...process.env, HOME: path.join(root, 'home'), ...(options.env || {}) }
+            if (!options.env?.GIT_DIR) {
+                delete env.GIT_DIR
+                delete env.GIT_WORK_TREE
+            }
+            return childProcess
+                .execFileSync('bash', ['-c', command], { cwd: options.cwd || root, env, stdio: 'pipe' })
+                .toString()
+                .trim()
+        }
+        // Git as the agent runs it: in the worktree, with the separated metadata directory.
+        const inCheckout = command => run(command, { cwd: setupEnv.GIT_WORK_TREE, env: setupEnv })
+        const failure = action => {
+            try {
+                action()
+            } catch (error) {
+                return { status: error.status, stderr: String(error.stderr) }
+            }
+            return null
+        }
+        const commit = (cwd, file, content) => {
+            fs.writeFileSync(path.join(cwd, file), content)
+            run(`git add -A && git commit -m ${JSON.stringify(`change ${file}`)}`, { cwd })
+        }
+        const createRepository = name => {
+            const seed = path.join(root, `${name}-seed`)
+            fs.mkdirSync(seed)
+            run('git init -b main', { cwd: seed })
+            commit(seed, 'README.md', `${name}\n`)
+            commit(seed, `${name}.txt`, `${name}\n`)
+            const origin = path.join(root, `${name}.git`)
+            run(`git clone --bare "${seed}" "${origin}"`)
+            return origin
+        }
+        const setup = ({ repository, preserve = false }) => {
+            setupEnv.GIT_REPO_URL = repository
+            return run(__private__.GIT_SETUP_SCRIPT, {
+                env: { ...setupEnv, GIT_PRESERVE_WORKTREE: String(preserve) },
+            })
+        }
+        const branchesOf = repository => run('git for-each-ref --format="%(refname)"', { cwd: repository }).split('\n')
+        const writeHook = (file, name) => {
+            fs.mkdirSync(path.dirname(file), { recursive: true })
+            fs.writeFileSync(file, `#!/bin/sh\ncat > "${path.join(root, name)}"\n`, { mode: 0o755 })
+        }
+
+        let previous
+        let connected
+
+        beforeEach(() => {
+            root = fs.mkdtempSync(path.join(os.tmpdir(), 'alldone-vm-history-'))
+            fs.mkdirSync(path.join(root, 'home'))
+            run('git config --global user.name Test && git config --global user.email test@example.com')
+            previous = createRepository('previous')
+            connected = createRepository('connected')
+            setupEnv = {
+                GIT_TOKEN: 'test-token',
+                GIT_CRED_USERNAME: 'x-access-token',
+                GIT_BASE_BRANCH: 'main',
+                GIT_USER_NAME: 'Alldone Test',
+                GIT_USER_EMAIL: 'test@alldone.app',
+                GIT_DIR: path.join(root, 'metadata', 'repo'),
+                GIT_WORK_TREE: path.join(root, 'checkout'),
+            }
+        })
+
+        afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+
+        test('a fresh clone can push its work, and delete a remote branch', () => {
+            expect(setup({ repository: connected })).toContain('GIT_SETUP_OK branch=main')
+            inCheckout('git checkout -b ai/change')
+            commitInCheckout('change.txt')
+            inCheckout('git push -u origin HEAD')
+            expect(branchesOf(connected)).toContain('refs/heads/ai/change')
+            inCheckout('git push origin --delete ai/change')
+            expect(branchesOf(connected)).toEqual(['refs/heads/main'])
+        })
+
+        test('a normal resume keeps its branch and can push after the base branch moved on', () => {
+            setup({ repository: connected })
+            inCheckout('git checkout -b ai/change')
+            commitInCheckout('change.txt')
+            const seed = path.join(root, 'connected-seed')
+            commit(seed, 'later.txt', 'later\n')
+            run(`git push "${connected}" main`, { cwd: seed })
+
+            expect(setup({ repository: connected, preserve: true })).toContain('GIT_SETUP_OK branch=ai/change')
+            inCheckout('git push -u origin HEAD')
+            expect(branchesOf(connected)).toContain('refs/heads/ai/change')
+        })
+
+        test('a resume on another repository fails, keeps all work and cannot push', () => {
+            setup({ repository: previous })
+            inCheckout('git checkout -b ai/change')
+            commitInCheckout('change.txt')
+            fs.writeFileSync(path.join(setupEnv.GIT_WORK_TREE, 'README.md'), 'uncommitted\n')
+            fs.writeFileSync(path.join(setupEnv.GIT_WORK_TREE, 'untracked.txt'), 'untracked\n')
+            const head = inCheckout('git rev-parse HEAD')
+
+            const failed = failure(() => setup({ repository: connected, preserve: true }))
+            expect(failed.status).toBe(4)
+            expect(failed.stderr).toContain('GIT_SETUP_UNRELATED_HISTORY')
+
+            expect(inCheckout('git rev-parse HEAD')).toBe(head)
+            expect(inCheckout('git rev-parse --abbrev-ref HEAD')).toBe('ai/change')
+            expect(fs.readFileSync(path.join(setupEnv.GIT_WORK_TREE, 'README.md'), 'utf8')).toBe('uncommitted\n')
+            expect(fs.existsSync(path.join(setupEnv.GIT_WORK_TREE, 'untracked.txt'))).toBe(true)
+
+            expect(failure(() => inCheckout('git push -u origin HEAD')).stderr).toContain('Push refused')
+            expect(branchesOf(connected)).toEqual(['refs/heads/main'])
+        })
+
+        test('a failed fetch is not reported as unrelated history', () => {
+            setup({ repository: previous })
+            const failed = failure(() => setup({ repository: path.join(root, 'missing.git'), preserve: true }))
+            expect(failed.status).not.toBe(4)
+            expect(failed.stderr).not.toContain('GIT_SETUP_UNRELATED_HISTORY')
+        })
+
+        test('a shallow clone is completed before its history is judged', () => {
+            const seed = path.join(root, 'connected-seed')
+            run('git checkout -b side HEAD~1', { cwd: seed })
+            commit(seed, 'side.txt', 'side\n')
+            run(`git push "${connected}" side`, { cwd: seed })
+            run(`git clone --depth 1 --no-single-branch "file://${connected}" "${setupEnv.GIT_WORK_TREE}"`)
+            run('git checkout side', { cwd: setupEnv.GIT_WORK_TREE })
+            expect(failure(() => run('git merge-base HEAD origin/main', { cwd: setupEnv.GIT_WORK_TREE })).status).toBe(
+                1
+            )
+
+            expect(setup({ repository: `file://${connected}`, preserve: true })).toContain('GIT_SETUP_OK branch=side')
+
+            // The same for a shallow checkout of the previous repository: completed, then refused.
+            fs.rmSync(setupEnv.GIT_WORK_TREE, { recursive: true })
+            fs.rmSync(setupEnv.GIT_DIR, { recursive: true })
+            run(`git clone --depth 1 "file://${previous}" "${setupEnv.GIT_WORK_TREE}"`)
+            expect(failure(() => setup({ repository: `file://${connected}`, preserve: true })).status).toBe(4)
+        })
+
+        test('a golden snapshot of another repository starts on the connected one and keeps the rest local', () => {
+            setup({ repository: previous })
+            inCheckout('git branch leftover && git tag light && git tag -a annotated -m annotated')
+
+            expect(setup({ repository: connected })).toContain('GIT_SETUP_OK branch=main')
+            expect(inCheckout('git rev-parse HEAD')).toBe(run('git rev-parse main', { cwd: connected }))
+            expect(fs.existsSync(path.join(setupEnv.GIT_WORK_TREE, 'previous.txt'))).toBe(false)
+
+            for (const command of [
+                'git push origin leftover',
+                'git push --tags origin',
+                'git push origin annotated',
+                'git push --all origin',
+                `git push "${connected}" leftover:refs/heads/renamed`,
+            ]) {
+                expect(failure(() => inCheckout(command)).stderr).toContain('unrelated to origin/main')
+            }
+            // Merging the histories creates a common ancestor but still carries the other history.
+            inCheckout('git checkout -b ai/merged && git merge --allow-unrelated-histories -X ours -m merged leftover')
+            expect(failure(() => inCheckout('git push origin HEAD')).stderr).toContain('unrelated to origin/main')
+            expect(branchesOf(connected)).toEqual(['refs/heads/main'])
+
+            inCheckout('git checkout -b ai/change origin/main')
+            commitInCheckout('change.txt')
+            inCheckout('git push -u origin HEAD')
+            expect(branchesOf(connected)).toEqual(['refs/heads/ai/change', 'refs/heads/main'])
+        })
+
+        test("keeps the repository's own hooks, also those from core.hooksPath", () => {
+            setup({ repository: connected })
+            writeHook(path.join(setupEnv.GIT_DIR, 'hooks', 'pre-push'), 'default-pre-push')
+            setup({ repository: connected, preserve: true })
+            setup({ repository: connected, preserve: true })
+            inCheckout('git checkout -b ai/first')
+            commitInCheckout('first.txt')
+            inCheckout('git push origin HEAD')
+            expect(fs.readFileSync(path.join(root, 'default-pre-push'), 'utf8')).toContain('refs/heads/ai/first')
+
+            const hooksPath = path.join(setupEnv.GIT_WORK_TREE, '.githooks')
+            writeHook(path.join(hooksPath, 'pre-push'), 'configured-pre-push')
+            writeHook(path.join(hooksPath, 'post-commit'), 'configured-post-commit')
+            inCheckout('git config core.hooksPath .githooks')
+            setup({ repository: connected, preserve: true })
+            commitInCheckout('second.txt')
+            inCheckout('git push origin HEAD')
+            expect(fs.readFileSync(path.join(root, 'configured-pre-push'), 'utf8')).toContain('refs/heads/ai/first')
+            expect(fs.existsSync(path.join(root, 'configured-post-commit'))).toBe(true)
+
+            inCheckout(`git fetch "${previous}" main:leftover`)
+            expect(failure(() => inCheckout('git push origin leftover')).stderr).toContain('Push refused')
+        })
+
+        function commitInCheckout(file) {
+            fs.writeFileSync(path.join(setupEnv.GIT_WORK_TREE, file), `${file}\n`)
+            inCheckout(`git add ${file} && git commit -m ${file}`)
+        }
+    })
+
+    test.each([
+        ['github', 'GitHub'],
+        ['gitlab', 'GitLab'],
+    ])('a setup failure names the provider (%s)', async (provider, name) => {
+        const failWith = stderr => ({
+            files: { write: jest.fn(async () => {}) },
+            commands: {
+                run: jest.fn(async (command, { onStderr }) => {
+                    onStderr(stderr)
+                    throw new Error('exit status 4')
+                }),
+            },
+        })
+        const gitContext = { provider, baseBranch: 'main', repoUrl: 'https://example.com/acme/app' }
+
+        await expect(__private__.setupGitRepo(failWith('fatal: no access'), gitContext, 'c1')).rejects.toThrow(
+            `Could not prepare the connected ${name} repository. fatal: no access`
+        )
+        const unrelated = __private__.setupGitRepo(
+            failWith(`From origin\n${'x'.repeat(400)}\nGIT_SETUP_UNRELATED_HISTORY\n`),
+            gitContext,
+            'c1',
+            { preserveWorktree: true }
+        )
+        await expect(unrelated).rejects.toThrow(/start a new thread/)
+        await expect(unrelated).rejects.toThrow(`in the ${name} repository that is connected now`)
+    })
 })
 
 // AM-1304: a non-coding VM run used to get no repo token at all, so "check the pipeline" runs
