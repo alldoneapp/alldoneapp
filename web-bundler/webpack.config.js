@@ -22,6 +22,7 @@
  */
 const path = require('path')
 const webpack = require('webpack')
+const { FIRESTORE_COMMON, RequireFirestoreWebkitReads } = require('./firestoreWebkitReads')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
 const CopyPlugin = require('copy-webpack-plugin')
 const { InjectManifest } = require('workbox-webpack-plugin')
@@ -71,6 +72,7 @@ module.exports = (env, argv) => {
     }
 
     const plugins = [
+        new RequireFirestoreWebkitReads(),
         new webpack.DefinePlugin({
             __DEV__: JSON.stringify(!isProd),
             'process.env.NODE_ENV': JSON.stringify(mode),
@@ -234,6 +236,11 @@ module.exports = (env, argv) => {
                 {
                     test: /\.m?js$/,
                     resolve: { fullySpecified: false },
+                },
+                // WebKit reads Firestore's cache very slowly otherwise (AT-3460).
+                {
+                    test: FIRESTORE_COMMON,
+                    use: [require.resolve('./firestoreWebkitReads.js')],
                 },
                 {
                     test: /\.(js|jsx|ts|tsx)$/,
