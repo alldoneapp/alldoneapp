@@ -23,7 +23,7 @@ import {
     RECORD_VIDEO_MODAL_ID,
 } from '../../../Feeds/CommentsTextInput/textInputHelper'
 import { updateNewAttachmentsData } from '../../../Feeds/Utils/HelperFunctions'
-import { exportRef } from '../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import {
     BOT_OPTION_MODAL_ID,
     BOT_WARNING_MODAL_ID,

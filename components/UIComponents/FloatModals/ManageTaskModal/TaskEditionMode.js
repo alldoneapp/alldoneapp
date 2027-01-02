@@ -45,7 +45,7 @@ import {
 } from '../../../NotesView/NotesDV/EditorView/noteSelection'
 import { formatUrl, getDvMainTabLink, getUrlObject } from '../../../../utils/LinkingHelper'
 import { FEED_TASK_OBJECT_TYPE } from '../../../Feeds/Utils/FeedsConstants'
-import { exportRef } from '../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import { setSelectedNavItem, setTmpInputTextTask, updateTaskSuggestedCommentModalData } from '../../../../redux/actions'
 import { getWorkstreamById, isWorkstream, WORKSTREAM_ID_PREFIX } from '../../../Workstreams/WorkstreamHelper'
 import { translate } from '../../../../i18n/TranslationService'

@@ -33,6 +33,7 @@ export const loadScreen = name => {
 // What people open from the task board. The rest loads on the first visit.
 export const PRELOADED_SCREENS = [
     'TaskDetailedView',
+    'CalendarGrid',
     'ChatDetailedView',
     'ChatsView',
     'NotesDetailedView',
@@ -73,7 +74,7 @@ export const preloadScreens = (names = PRELOADED_SCREENS) => {
     }
 }
 
-function ScreenPlaceholder({ failed, onRetry }) {
+function ScreenPlaceholder({ failed, onRetry, containerStyle, textStyle }) {
     const [showSpinner, setShowSpinner] = useState(false)
     useEffect(() => {
         const timer = setTimeout(() => setShowSpinner(true), SPINNER_DELAY_MS)
@@ -82,14 +83,14 @@ function ScreenPlaceholder({ failed, onRetry }) {
 
     if (failed) {
         return (
-            <View style={localStyles.container} testID="lazy-screen-failed">
-                <Text style={localStyles.text}>{translate('Screen could not be loaded')}</Text>
+            <View style={[localStyles.container, containerStyle]} testID="lazy-screen-failed">
+                <Text style={[localStyles.text, textStyle]}>{translate('Screen could not be loaded')}</Text>
                 <Button title={translate('Try again')} onPress={onRetry} buttonStyle={localStyles.button} />
             </View>
         )
     }
     return (
-        <View style={localStyles.container} testID="lazy-screen-loading">
+        <View style={[localStyles.container, containerStyle]} testID="lazy-screen-loading">
             {showSpinner && <Spinner containerSize={48} spinnerSize={32} />}
         </View>
     )
@@ -98,8 +99,11 @@ function ScreenPlaceholder({ failed, onRetry }) {
 /**
  * A component that stands for the screen `name` and loads it on first render. Once loaded (by an
  * earlier visit or by `preloadScreens`), it renders the screen in the same pass, like a static import.
+ * `containerStyle` and `textStyle` fit what shows until then to its place (AppCalendar.js).
+ * A function declaration: Button reaches the text fields, and through them AppCalendar.js, which calls
+ * this while this file is still loading its imports.
  */
-export const createLazyScreen = name => {
+export function createLazyScreen(name, { containerStyle, textStyle } = {}) {
     function LazyScreen(props) {
         const [Screen, setScreen] = useState(() => loadedByName.get(name) || null)
         const [failed, setFailed] = useState(false)
@@ -137,7 +141,14 @@ export const createLazyScreen = name => {
             retried.current = true
             setFailed(false)
         }
-        return <ScreenPlaceholder failed={failed} onRetry={onRetry} />
+        return (
+            <ScreenPlaceholder
+                failed={failed}
+                onRetry={onRetry}
+                containerStyle={containerStyle}
+                textStyle={textStyle}
+            />
+        )
     }
     LazyScreen.displayName = `LazyScreen(${name})`
     return LazyScreen

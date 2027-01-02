@@ -19,7 +19,7 @@ jest.mock('../../../../Tags/TaskTag', () => props => {
     const React = require('react')
     return React.createElement('TaskTag', props)
 })
-jest.mock('../../../../NotesView/NotesDV/EditorView/NotesEditorView', () => ({ exportRef: {} }))
+jest.mock('../../../../NotesView/NotesDV/EditorView/noteEditorRef', () => ({ exportRef: {} }))
 jest.mock('../../CustomTextInput3', () => ({ quillTextInputRefs: {} }))
 jest.mock('../../textInputHelper', () => ({ getQuillEditorRef: () => ({ editorRef: null }) }))
 jest.mock('../../../../UIComponents/FloatModals/ManageTaskModal/ManageTaskModal', () => () => null)

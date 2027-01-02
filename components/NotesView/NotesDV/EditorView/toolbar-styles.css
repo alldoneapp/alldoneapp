@@ -12,6 +12,8 @@
     position: relative;
     padding-right: 16px;
     height: 100%;
+    /* quill-cursors sets this too, but its styles only come with the note editor; text fields need it. */
+    overflow: hidden;
 }
 .ql-note-editor-mobile {
     padding: 0 0 40px 0;

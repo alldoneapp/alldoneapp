@@ -19,6 +19,9 @@ jest.mock('react-native-calendars', () => ({
     Calendar: 'Calendar',
     LocaleConfig: { locales: {}, defaultLocale: 'en' },
 }))
+jest.mock('../../components/UIComponents/Calendar/AppCalendar', () =>
+    jest.requireActual('../../components/UIComponents/Calendar/CalendarGrid')
+)
 
 const dummyProjectId = '-LcRVRo6mhbC0oXCcZ2F'
 const dummyTaskId = '-LcRVT6MEWlqGQRkE2xw'

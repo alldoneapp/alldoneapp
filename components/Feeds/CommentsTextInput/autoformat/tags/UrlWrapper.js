@@ -3,7 +3,7 @@ import AppPopover from '../../../../UIComponents/ModalShell/AppPopover'
 import { useDispatch, useSelector } from 'react-redux'
 
 import TagsInteractionPopup from '../../../../NotesView/NotesDV/EditorView/TagsInteractionPopup'
-import { exportRef } from '../../../../NotesView/NotesDV/EditorView/NotesEditorView'
+import { exportRef } from '../../../../NotesView/NotesDV/EditorView/noteEditorRef'
 import { quillTextInputIsCalendarTask, quillTextInputRefs } from '../../CustomTextInput3'
 import { addProtocol, formatUrl, getUrlObject, isValidPreConfigTaskLink } from '../../../../../utils/LinkingHelper'
 import { colors } from '../../../../styles/global'
