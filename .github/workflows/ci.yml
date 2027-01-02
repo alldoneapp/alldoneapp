@@ -4,9 +4,9 @@
 #   develop          staging (alldonestaging)
 #   other branches   checks only, compared with main
 #
-# Nothing deploys until the repository variable DEPLOYS_ENABLED is 'true'. That switch exists
-# because GitLab deploys the same environments until the cutover: two pipelines writing one
-# environment overwrite and prune each other's Functions. See docs/github-cutover.md.
+# Nothing deploys unless the repository variable DEPLOYS_ENABLED is 'true': the switch to stop
+# every deploy. Never let a second pipeline write the same environment, because a Functions
+# deploy removes every function its commit does not know.
 #
 # How a deploy decides whether to run (the reasoning lives in the scripts):
 #   ci/deployScope.sh          does production already run this content? (signed marker tags)
@@ -23,10 +23,9 @@ name: CI
 
 on:
     push:
-        # One run per branch commit; its result shows on the pull request. `master` is only the
-        # copy GitLab pushes here until the cutover, and GitLab has already tested it.
+        # One run per branch commit; its result shows on the pull request.
         # Never add pull_request_target or workflow_run: both give a stranger's code our secrets.
-        branches: ['**', '!master']
+        branches: ['**']
     workflow_dispatch:
         inputs:
             functions_deploy_all:
@@ -43,7 +42,7 @@ concurrency:
     group: ci-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && github.run_id || 'latest' }}
     cancel-in-progress: true
 
-# The ci/ scripts read GitLab's variable names. CI_PROJECT_DIR is set by the setup action.
+# The ci/ scripts read these names, which come from GitLab. CI_PROJECT_DIR is set by the setup action.
 env:
     CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     CI_COMMIT_BRANCH: ${{ github.ref_name }}

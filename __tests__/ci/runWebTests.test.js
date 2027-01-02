@@ -291,7 +291,7 @@ describe('web test execution gate', () => {
         }, 60000)
     })
 
-    // `parallel: N` in .gitlab-ci.yml starts N copies of the job. Run in one process on a
+    // The matrix in .github/workflows/ci.yml starts N copies of the job. Run in one process on a
     // 2-vCPU runner the suite took nine minutes while the web build was done after three and a half.
     describe('split over parallel copies of the job', () => {
         const TOTAL = 4
@@ -317,9 +317,8 @@ describe('web test execution gate', () => {
             })
         const everySuite = () => [...smoke, own, dependent, sourceGuard]
 
-        it('reads the copy number GitLab sets and stays whole without it', () => {
+        it('reads the copy number and stays whole without it', () => {
             expect(shardFromEnv({})).toBeNull()
-            // What GitLab sets for a job without `parallel`: a total of 1 and no index.
             expect(shardFromEnv({ CI_NODE_TOTAL: '1' })).toBeNull()
             expect(shardFromEnv({ CI_NODE_TOTAL: '1', CI_NODE_INDEX: '1' })).toBeNull()
             expect(shardFromEnv({ CI_NODE_TOTAL: '4', CI_NODE_INDEX: '3' })).toEqual({ index: 3, total: 4 })

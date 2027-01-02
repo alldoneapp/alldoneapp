@@ -49,7 +49,7 @@
 #   require <target>   Exit 0 if that target must be deployed, 76 if it must not.
 #   record <target>    Move the marker to this commit. Call only after a successful
 #                      deploy. Never fails the job.
-#   marker-read <t>    Print the verified marker commit (used by ci/github-push.sh).
+#   marker-read <t>    Print the verified marker commit (for looking things up by hand).
 #   functions-plan <t> Refresh function names from the verified marker; 76 on no-op.
 #   functions-begin <t> Record the attempt BEFORE deploying; fails closed if unavailable.
 #   has-changes <t>    Exit 0 / 76 for one target, the decision `compute` makes for each.
@@ -58,8 +58,8 @@
 #
 #   0   this target needs deploying (or the answer could not be determined - see below)
 #   76  nothing to do for this target; the caller should stop. CI callers translate this
-#       deliberate no-op to a successful early exit so GitLab does not render an expected
-#       skip as a failed-with-warnings job. The explicit log and the wrapper's early exit
+#       deliberate no-op to a successful early exit so an expected skip is not
+#       shown as a failure. The explicit log and the wrapper's early exit
 #       preserve the distinction from the historical `xargs -r` bug, where no test ran
 #       accidentally and the script silently continued.
 #
@@ -101,8 +101,7 @@
 # fails in `compute` with a message naming the variable, rather than silently deploying
 # everything (Functions in full) on every push.
 #
-# Tag pipelines cannot be triggered by this: the workflow rules in .gitlab-ci.yml only
-# admit pipelines that have $CI_COMMIT_BRANCH, which a tag push does not.
+# Moving a tag starts no run: .github/workflows/ci.yml listens to branches only.
 
 set -eu
 
@@ -255,7 +254,7 @@ in_checkout_history() {
 # Fetch the marker tag (its signed message) and make its commit available for the diff.
 # $2 is the commit the remote marker points at.
 #
-# GitLab's clone is shallow (depth 50). For a marker OLDER than that boundary a depth-1
+# The CI clone is shallow (depth 50). For a marker OLDER than that boundary a depth-1
 # fetch is what keeps this cheap: one commit instead of its whole history, and
 # `is_ancestor` then deepens only as far as the answer needs.
 #
@@ -699,8 +698,7 @@ cmd_record() {
     fi
 
     # The token is handed to git through a credential helper reading the environment, so
-    # it never appears in a remote URL, a process command line or a GIT_TRACE dump - the
-    # same precaution ci/github-push.sh takes.
+    # it never appears in a remote URL, a process command line or a GIT_TRACE dump.
     if g \
         -c "credential.${url}.helper=!f() { echo username=${marker_push_user}; echo password=\${MARKER_PUSH_TOKEN}; }; f" \
         push --force --quiet "$url" "${source_ref}:${ref}" >/dev/null 2>&1; then

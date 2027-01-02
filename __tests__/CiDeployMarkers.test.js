@@ -474,23 +474,3 @@ describe('merging a branch does not make work that already shipped look new', ()
         expect(f.git(shallow, 'rev-list', '--count', `${deployed}..${head}`)).toBe('2')
     })
 })
-
-describe('the GitHub mirror cannot be steered into publishing withheld history', () => {
-    const source = fs.readFileSync(path.join(REPO_ROOT, 'ci', 'github-push.sh'), 'utf8')
-    const guardStart = source.indexOf('if [ -n "$LAST_MIRRORED" ]')
-    const incrementalGuard = source.slice(guardStart, source.indexOf('; then\n', guardStart))
-
-    it('only appends when the last mirrored commit is not older than the cutoff', () => {
-        expect(source).toContain('git merge-base --is-ancestor "$CUTOFF_COMMIT" "$LAST_MIRRORED"')
-        expect(incrementalGuard).toContain('"$CUTOFF_COMMIT" "$LAST_MIRRORED"')
-    })
-
-    it('only appends onto a mirror tip that really is the replay of that commit', () => {
-        expect(incrementalGuard).toContain('"${MIRROR_TIP}^{tree}"')
-        expect(incrementalGuard).toContain('"${LAST_MIRRORED}^{tree}"')
-    })
-
-    it('reads the marker through the verifying marker-read', () => {
-        expect(source).toContain('deployScope.sh" marker-read "$MIRROR_MARKER"')
-    })
-})

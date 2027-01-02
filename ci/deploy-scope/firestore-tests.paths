@@ -4,6 +4,5 @@
 ^__tests__/Firestore/
 ^ci/check-firestore-rule-coverage\.js$
 ^ci/check-runtime\.js$
-^ci/Dockerfile_base$
 ^\.github/actions/setup/
 ^package(-lock)?\.json$

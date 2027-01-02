@@ -473,17 +473,23 @@ function buildGraph(tree) {
     return functions
 }
 
+const WORKFLOW = '.github/workflows/ci.yml'
+const SETUP_ACTION = '.github/actions/setup/action.yml'
+
+// What the job that deploys the Functions runs and with which toolchain: its steps and those of the
+// setup action. `uses` and `if` stay out, so a newer actions/checkout does not redeploy everything.
 function functionDeploymentEnvironment(tree) {
     const yaml = loadTool('js-yaml')
-    const source = tree.read('.gitlab-ci.yml')
-    const config = source ? yaml.safeLoad(source) || {} : {}
-    const fields = ['image', 'before_script', 'script', 'variables', 'services', 'extends', 'inherit']
-    const pick = job => Object.fromEntries(fields.filter(key => job?.[key] !== undefined).map(key => [key, job[key]]))
+    const load = file => yaml.safeLoad(tree.read(file) || '') || {}
+    const fields = ['run', 'env', 'with', 'shell', 'working-directory']
+    const pick = step =>
+        Object.fromEntries(fields.filter(key => step?.[key] !== undefined).map(key => [key, step[key]]))
+    const workflow = load(WORKFLOW)
+    const job = workflow.jobs?.['deploy-functions'] || {}
     return JSON.stringify({
-        variables: config.variables,
-        include: config.include,
-        defaults: pick(config.default),
-        jobs: ['deploy:cloud:functions:production', 'deploy:cloud:functions:staging'].map(name => pick(config[name])),
+        env: workflow.env,
+        job: { env: job.env, runner: job['runs-on'], steps: (job.steps || []).map(pick) },
+        setup: (load(SETUP_ACTION).runs?.steps || []).map(pick),
     })
 }
 
@@ -526,7 +532,7 @@ function selectDeployment({ before, after, changed, force = false, rangeChanged 
     // Changed and changed back inside the range: equal at both ends, so the semantic filter
     // above would drop them, but production may run the intermediate version.
     for (const file of rangeChanged) if (!relevant.includes(file)) relevant.push(file)
-    if (relevant.includes('.gitlab-ci.yml')) {
+    if (relevant.includes(WORKFLOW) || relevant.includes(SETUP_ACTION)) {
         try {
             if (functionDeploymentEnvironment(before) !== functionDeploymentEnvironment(after))
                 return full('Functions deployment environment changed')
@@ -539,14 +545,7 @@ function selectDeployment({ before, after, changed, force = false, rangeChanged 
         const config = tree => JSON.stringify(JSON.parse(tree.read('firebase.json') || '{}').functions)
         if (config(before) !== config(after)) return full('Firebase Functions configuration changed')
     }
-    if (
-        relevant.some(file =>
-            ['ci/assertFirebaseFunctionsDeployed.js', 'ci/Dockerfile_functions', 'ci/Dockerfile_firebase'].includes(
-                file
-            )
-        )
-    )
-        return full('Deployment environment or completion guard changed')
+    if (relevant.includes('ci/assertFirebaseFunctionsDeployed.js')) return full('Completion guard changed')
     let previous
     try {
         previous = buildGraph(before)

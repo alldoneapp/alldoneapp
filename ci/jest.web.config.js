@@ -1,10 +1,9 @@
 // Jest configuration for both branch and deployment web checks.
 //
-// That job runs in build_base, which carries the root node_modules and nothing
-// else. Cloud Functions keep a separate dependency tree - firebase-admin,
-// firebase-functions, handlebars - that only ci/Dockerfile_functions installs,
-// and several functions suites read the deployment variables GitLab injects
-// into every job. Those suites cannot pass there no matter what a branch
+// Those jobs install the root node_modules and nothing else. Cloud Functions
+// keep a separate dependency tree - firebase-admin, firebase-functions,
+// handlebars - that only the functions jobs install, and several functions
+// suites read the variables of a deploy job. Those suites cannot pass there no matter what a branch
 // changes, which is exactly why the job never meant to run them.
 //
 // Keeping functions sources out of ci/selectTargetedJestFiles.js is not enough:

@@ -29,7 +29,7 @@ function resolveSuites(root, plan, listTests, listRelated) {
         if (
             !affected.length &&
             !sourceReaders.length &&
-            !/^(firebase\.json|\.firebaserc|\.gitlab-ci\.yml|\.github\/.*\.ya?ml)$/.test(input)
+            !/^(firebase\.json|\.firebaserc|\.github\/.*\.ya?ml)$/.test(input)
         )
             return full(plan.head, `No reliable test mapping for ${input}; run every suite`, plan.base, plan.kind)
         related.push(...affected)
@@ -45,9 +45,8 @@ function resolveSuites(root, plan, listTests, listRelated) {
     }
 }
 
-// A split job runs as N copies and each is told which one it is: GitLab's `parallel: N` sets the
-// two variables, the matrix in .github/workflows/ci.yml sets the same ones. Null when the job is
-// not split: GitLab then still sets CI_NODE_TOTAL, to 1, and no CI_NODE_INDEX.
+// A split job runs as N copies, and the matrix in .github/workflows/ci.yml tells each which one it
+// is. Null when the job is not split.
 function shardFromEnv(env) {
     if (!env.CI_NODE_TOTAL || Number(env.CI_NODE_TOTAL) === 1) return null
     const total = Number(env.CI_NODE_TOTAL)

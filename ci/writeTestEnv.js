@@ -1,7 +1,7 @@
 // react-native-dotenv resolves every `react-native-dotenv` import while Babel
 // is still transforming the file, and throws when a name is missing from .env.
 // The web builds get the real values substituted into the BEGIN-ENVS block by
-// the sed in .gitlab-ci.yml, but the Jest job has no such step and .env is not
+// ci/replace-envs.sh, but the Jest job has no such step and .env is not
 // in the repository, so any suite that reaches utils/backends/firestore.js
 // fails to parse.
 //

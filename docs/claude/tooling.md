@@ -8,9 +8,8 @@ the October 2026 fixes, including CVE-2026-111497.
 
 **A Node security release, step by step.** Everything we pin is ours to bump: `.nvmrc` (root,
 `web-bundler/`, `cloudflare/email-worker/`), the `engines` floors (root, `web-bundler/`,
-`browser-worker/`, both lockfiles), `ci/check-runtime.js` with its test, the `ci/Dockerfile_*`
-images and `.gitlab-ci.yml`'s fallback image (GitHub Actions reads `.nvmrc`), and the two Cloud Run images
-(`functions/Assistant/cloud-run-job/Dockerfile`, rebuilt by the `deploy:cloud:runner:*` jobs, and
+`browser-worker/`, both lockfiles), `ci/check-runtime.js` with its test, and the two Cloud Run images
+(`functions/Assistant/cloud-run-job/Dockerfile`, rebuilt by the job `deploy-runner`, and
 `functions/Assistant/browser-worker/Dockerfile`, which only `browser-worker/deploy.sh` rebuilds:
 the pipeline never does). Also bump `functions/Assistant/vmNodeRuntime.js`, which shares the
 Node bootstrap between E2B template builds, golden builds and every VM invocation (including

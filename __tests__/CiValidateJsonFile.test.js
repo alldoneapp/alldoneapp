@@ -7,7 +7,6 @@ const yaml = require('js-yaml')
 
 const REPO_ROOT = path.join(__dirname, '..')
 const SCRIPT = path.join(REPO_ROOT, 'ci', 'validateJsonFile.sh')
-const CI_CONFIG = yaml.load(fs.readFileSync(path.join(REPO_ROOT, '.gitlab-ci.yml'), 'utf8'))
 
 const SECRET = 'sk-very-secret-value-0123456789'
 const NO_BUNDLED = '/nonexistent/bundledpythonunix/bin/python3'
@@ -136,26 +135,17 @@ describe('content checks that need no interpreter', () => {
     })
 })
 
-describe('.gitlab-ci.yml', () => {
-    const runnerJobs = ['deploy:cloud:runner:staging', 'deploy:cloud:runner:production']
+describe('.github/workflows/ci.yml', () => {
+    const jobs = yaml.load(fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8')).jobs
 
-    it.each(runnerJobs)('%s validates the env blob through the shared script', name => {
-        const lines = [...(CI_CONFIG[name].before_script || []), ...(CI_CONFIG[name].script || [])]
-        const writeIndex = lines.findIndex(line => /> functions\/env_functions\.json/.test(line))
-        const checkIndex = lines.findIndex(line =>
-            /ci\/validateJsonFile\.sh functions\/env_functions\.json /.test(line)
-        )
-        expect(writeIndex).toBeGreaterThanOrEqual(0)
-        expect(checkIndex).toBeGreaterThan(writeIndex)
-    })
-
-    it('no cloud-sdk job relies on python3 being on PATH', () => {
-        const offenders = Object.entries(CI_CONFIG)
-            .filter(([, job]) => job && typeof job === 'object' && /google\/cloud-sdk/.test(String(job.image)))
-            .filter(([, job]) =>
-                [...(job.before_script || []), ...(job.script || [])].some(line => /(^|[\s;|&(])python3\s/.test(line))
+    it('validates the env blob through the shared script wherever it is written', () => {
+        const scripts = Object.entries(jobs)
+            .map(([name, job]) => [name, job.steps.map(step => step.run || '').join('\n')])
+            .filter(([, script]) => script.includes('> functions/env_functions.json'))
+        expect(scripts.map(([name]) => name).sort()).toEqual(['deploy-functions', 'deploy-runner'])
+        for (const [, script] of scripts)
+            expect(script.indexOf('ci/validateJsonFile.sh functions/env_functions.json ')).toBeGreaterThan(
+                script.indexOf('> functions/env_functions.json')
             )
-            .map(([name]) => name)
-        expect(offenders).toEqual([])
     })
 })
